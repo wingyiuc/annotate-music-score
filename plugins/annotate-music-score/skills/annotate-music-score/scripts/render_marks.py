@@ -29,7 +29,7 @@ Kinds:
   shorten  {"value": "eighth" | "16th"}  a flag on the note's stem and a rest after it (a quarter
            becomes eighth + eighth rest): the conductor's "clip it", "short", "8th + rest"
   glasses  the players' "watch the conductor" sign
-  highlight {"what": "staccato" | "accidentals" | "notes" | "passage", "to": {"bar": n}, "notes": [..]}
+  highlight {"what": "staccato" | "accents" | "accidentals" | "notes" | "passage", "to": {"bar": n}, "notes": [..]}
            yellow highlighter over printed notation, for "drill this"
 Every placed mark avoids the printed ink and the marks already placed; where it ended up is written to
 --placed (page rectangles), for the review app and the reviewers.
@@ -83,13 +83,13 @@ class Layout:
                 tries.append((self.ink_frac(pno, q) + .2 * (abs(dx) / sp + i) / 10, q))
         return min(tries, key=lambda t: t[0])[1]
 
-    def near(self, pno, r, step, limit, tol=0.02):
-        """Like search, but stays within `limit`: the first free spot, else the least-inked one
-        close to where it started (closer wins a tie)."""
+    def near(self, pno, r, step, limit, tol=0.02, pad=0.0):
+        """Like search, but stays within `limit`: the first free spot (with `pad` of clearance all
+        round), else the least-inked one close to where it started (closer wins a tie)."""
         best = None
         for i in range(int(limit / abs(step)) + 1):
             q = r + (0, i * step, 0, i * step)
-            if self.free(pno, q, tol):
+            if self.free(pno, q + (-pad, -pad, pad, pad), tol):
                 return q
             f = self.ink_frac(pno, q) + .01 * i
             if best is None or f < best[0]:
@@ -145,7 +145,7 @@ def ideal_y(G, b, head, side, kind, half):
     hx, hy = head
     X, nw = int(hx * Z), int(.6 * sp * Z)
     yy = edge = int(hy * Z); gap = 0
-    while 0 < yy < d.shape[0] - 1 and abs(yy - hy * Z) < 1.2 * sp * Z:  # the head's own edge, not the next note
+    while 0 < yy < d.shape[0] - 1 and abs(yy - hy * Z) < .7 * sp * Z:  # the head's own edge - not a slur, tie or the next note
         yy += side
         if any(abs(yy / Z - l) < .2 * sp for l in lines):
             continue
@@ -156,6 +156,15 @@ def ideal_y(G, b, head, side, kind, half):
             if gap > .2 * sp * Z:
                 break
     edge = edge / Z
+    if kind in ('staccato', 'tenuto') and top - .3 * sp <= hy <= bot + .3 * sp:
+        # inside the staff, engravers go by staff position, not ink (a slur or tie under the head
+        # would look like part of it): a note on a line -> the next space; in a space -> the space beyond
+        half_sp = (bot - top) / 8
+        pos = round((hy - top) / half_sp)          # 0 = top line, 1 = first space, ... 8 = bottom line
+        target = pos + side * (1 if pos % 2 == 0 else 2)
+        if 1 <= target <= 7:
+            return top + target * half_sp
+        return top - .6 * sp if side < 0 else bot + .6 * sp
     if kind in ('staccato', 'tenuto'):
         ty = edge + side * (.45 * sp + half)
         if top - .3 * sp < ty < bot + .3 * sp:
@@ -186,7 +195,7 @@ def printed_parts(G, b):
     out = []
     for k_, sl in enumerate(ndimage.find_objects(lab), 1):
         r = fitz.Rect(x0 + sl[1].start / Z, y0 + sl[0].start / Z, x0 + sl[1].stop / Z, y0 + sl[0].stop / Z)
-        out.append((r, int((lab[sl] == k_).sum())))
+        out.append((r, int((lab[sl] == k_).sum()), (lab[sl] == k_)))
     return out
 
 
@@ -194,7 +203,7 @@ def printed_dots(G, b, hs):
     """Printed staccato dots: small round blobs just above or below a note head."""
     sp = b['sp']
     found = []
-    for r, n in printed_parts(G, b):
+    for r, n, _ in printed_parts(G, b):
         if not (.25 * sp <= r.width <= .75 * sp and .25 * sp <= r.height <= .75 * sp and n >= .5 * r.width * r.height * Z * Z):
             continue
         cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
@@ -218,6 +227,73 @@ def true_heads(G, b, hs):
         if not any(abs(hh[0] - o[0]) < .7 * b['sp'] and abs(hh[1] - o[1]) < .7 * b['sp'] for o in out):
             out.append(hh)
     return out
+
+
+def printed_accents(G, b, hs):
+    """Printed accents (>): a short wide wedge just above or below a note head."""
+    sp = b['sp']
+    found = []
+    th = true_heads(G, b, hs)
+    def wedge(mask):
+        """'>' or '<': two separate arms at the open end, one point at the other. A tie or slur
+        is one curved stroke, a single run of ink at both ends."""
+        h, w = mask.shape
+        def runs(col):
+            c = mask[:, col]; n_ = 0; prev = False
+            for v in c:
+                if v and not prev:
+                    n_ += 1
+                prev = v
+            return n_
+        left = max(runs(i) for i in range(0, max(1, w // 6)))
+        right = max(runs(i) for i in range(w - max(1, w // 6), w))
+        tall = mask.any(1).sum() >= .7 * h
+        return tall and ((left >= 2 and right == 1) or (right >= 2 and left == 1))
+    for r, n, mask in printed_parts(G, b):
+        if not (.9 * sp <= r.width <= 2.3 * sp and .45 * sp <= r.height <= 1.6 * sp and r.width >= 1.1 * r.height):
+            continue
+        if not wedge(mask):
+            continue
+        cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
+        if any(abs(cx - hx) < 1.3 * sp and .6 * sp < abs(cy - hy) < 4 * sp for hx, hy in th):
+            found.append(r)
+    return found
+
+
+def accent_template(G, b, r):
+    """The ink of a found accent, to look for the same shape where it touches a slur or a tie."""
+    d = G.dark(b['page'])
+    return d[int(r.y0 * Z):int(r.y1 * Z) + 1, int(r.x0 * Z):int(r.x1 * Z) + 1].copy()
+
+
+def accents_like(G, b, hs, templates):
+    """Accents that touch other ink (a slur under a group): scan the bands above and below the staff
+    for this part's own accent shape. Score = share of the shape's pixels present, minus half the
+    extra ink in the window; a real accent scores ~0.75+, look-alikes stay under ~0.65. One per spot."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    cands = []
+    for t in templates:
+        th_, tw_ = t.shape
+        n_t = t.sum()
+        if n_t < 10:
+            continue
+        for y_lo, y_hi in ((top - 6 * sp, top - .5 * sp), (bot + .5 * sp, bot + 6 * sp)):
+            for cy in np.arange(y_lo, y_hi, .1 * sp):
+                for cx in np.arange(b['x0'], b['x1'], .1 * sp):
+                    y0, x0 = int(cy * Z - th_ / 2), int(cx * Z - tw_ / 2)
+                    win = d[y0:y0 + th_, x0:x0 + tw_]
+                    if win.shape != t.shape:
+                        continue
+                    score = (win & t).sum() / n_t - .5 * (win & ~t).sum() / n_t
+                    if score >= .68:
+                        cands.append((score, fitz.Rect(x0 / Z, y0 / Z, (x0 + tw_) / Z, (y0 + th_) / Z)))
+    out = []
+    for sc, r in sorted(cands, key=lambda c: -c[0]):  # keep the peak, drop its neighbours
+        if not any(abs(r.x0 - o.x0) < 1.0 * sp and abs(r.y0 - o.y0) < 1.0 * sp for o in out):
+            out.append(r)
+    th = true_heads(G, b, hs) + list(hs)
+    return [r for r in out if any(abs((r.x0 + r.x1) / 2 - hx) < 1.4 * sp for hx, _ in th)]
 
 
 def printed_accidentals(G, b, hs):
@@ -304,10 +380,17 @@ def head_at(G, b, x):
     for i in range(5):  # staff lines aren't heads
         sub[np.abs(rows - (top + i * (bot - top) / 4)) < .1 * sp] = 0
     D = ndimage.uniform_filter(sub, size=(max(int(.75 * sp * Z), 1), max(int(1.0 * sp * Z), 1)))
-    yy, xx = np.unravel_index(np.argmax(D), D.shape)
-    if D[yy, xx] < .5:
-        return None
-    return ((x0 + xx) / Z, (y0 + yy) / Z)
+    full = d[y0:y1]
+    for _ in range(6):  # best head-shaped blob; a beam is solid too, but runs on sideways
+        yy, xx = np.unravel_index(np.argmax(D), D.shape)
+        if D[yy, xx] < .5:
+            return None
+        Y, X = y0 + yy, x0 + xx
+        row = full[yy, max(X - int(1.6 * sp * Z), 0):X + int(1.6 * sp * Z)]
+        if row.mean() < .75:  # not a beam
+            return (X / Z, Y / Z)
+        D[max(yy - int(.4 * sp * Z), 0):yy + int(.4 * sp * Z), :] = 0
+    return None
 
 
 def find_printed(G, b, x, where, whole_bar=False, hs=None):
@@ -354,7 +437,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
     ink = spec.get('ink', 'red')
     L = Layout(G)
     pens = {}
-    placed, problems = [], []
+    placed, problems, checks = [], [], []
 
     def pen(pno):
         if pno not in pens:
@@ -373,7 +456,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         hs = heads(G, b)
         x, head = anchor(G, b, m, hs)
         P = pen(pno)
-        tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0), q[1] + m.get('dy', 0))
+        pin = m.get('pin') or {}  # a correction made after looking at the rendered image; always applied
+        tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0) + pin.get('dx', 0), q[1] + m.get('dy', 0) + pin.get('dy', 0))
         rng = rng_for(m.get('id'), m['kind'], m['mvt'], m['bar'])
         k = m['kind']
         box = None
@@ -390,6 +474,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                                 "(whole note or unreadable); side guessed from height, check it by eye")
             if sd:
                 above = sd == 'down'
+                # the rules place it (opposite the stem, right at the head): hand nudges written
+                # for an earlier, cruder placement would only push it off its note
+                tp = lambda q: G.to_page(pno, q[0] + pin.get('dx', 0), q[1] + pin.get('dy', 0))
             else:
                 above = m.get('place', 'above' if (head is None or head[1] <= mid or k in ('fermata', 'breath', 'accent', 'marcato')) else 'below') == 'above'
             # sizes in staff spaces, measured from a conductor's marks the player approved (references/marking-patterns.md)
@@ -421,11 +508,50 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 if k in ('staccato', 'tenuto', 'accent'):
                     # an articulation belongs right at its note head: it may move a little to clear
                     # print, but never past a dynamic or other text - those sit further out.
-                    r = L.near(pno, r, (.2 if k == 'accent' else .25) * sp * side, 1.0 * sp, tol=.04)
+                    r = L.near(pno, r, (.2 if k == 'accent' else .25) * sp * side, 1.0 * sp, tol=.06, pad=(.2 if k == 'staccato' else .1) * sp)
+                    def bad(q):  # on a note, or (a dot) touching one
+                        cx_, cy_ = (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2
+                        if L.ink_frac(pno, fitz.Rect(cx_ - .15 * sp, cy_ - .15 * sp, cx_ + .15 * sp, cy_ + .15 * sp)) > .5:
+                            return True
+                        return k == 'staccato' and L.ink_frac(pno, fitz.Rect(cx_ - .45 * sp, cy_ - .45 * sp, cx_ + .45 * sp, cy_ + .45 * sp)) > .22 \
+                            and not any(abs(cy_ - (top + i_ * (bot - top) / 4)) < .3 * sp for i_ in range(5))
+                    if head is not None and bad(r):
+                        # the head finder can read a note from the wrong end: place it again from the
+                        # head blob actually under the mark, by the outside-the-head rule
+                        blob = head_at(G, b, x)
+                        if blob is not None and sd and abs(blob[1] - head[1]) > 1.0 * sp:
+                            blob = None  # it found something else (a beam, a neighbour): keep the stem's reading
+                        if blob is not None:
+                            ty_ = ideal_y(G, b, blob, side, k, h / 2)
+                            q = L.near(pno, fitz.Rect(x - w / 2, ty_ - h / 2, x + w / 2, ty_ + h / 2), .25 * sp * side, .75 * sp, tol=.06, pad=.15 * sp)
+                            if not bad(q):
+                                r = q
+                    if k == 'accent' and bad(r):  # no room before the dynamic: tuck it in closer to the note
+                        for f_ in (.25, .5, .75):
+                            q = r + (0, -side * f_ * sp, 0, -side * f_ * sp)
+                            if not bad(q):
+                                r = q; break
                 else:
                     r = L.search(pno, r, -.25 * sp if above else .25 * sp, 4 * sp, tol=.04)
             c = ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
             C = tp(c)
+            if k in ('staccato', 'tenuto', 'accent') and not pin:  # the checks a player would make, on every mark (a pinned mark was checked by eye)
+                where = f"{m.get('id')} {k} at {m['mvt']} bar {m['bar']}"
+                hh_ = head if head is not None else head_at(G, b, c[0])
+                if hh_ is None:
+                    checks.append(f"{where}: no note head under it - is it on a note at all?")
+                else:
+                    gap_ = abs(c[1] - hh_[1]) / sp
+                    if L.ink_frac(pno, fitz.Rect(c[0] - .15 * sp, c[1] - .15 * sp, c[0] + .15 * sp, c[1] + .15 * sp)) > .5:
+                        checks.append(f"{where}: sits on printed ink (a note head, stem or beam)")
+                    elif k == 'staccato':
+                        ring = fitz.Rect(c[0] - .45 * sp, c[1] - .45 * sp, c[0] + .45 * sp, c[1] + .45 * sp)
+                        if L.ink_frac(pno, ring) > .22 and not any(abs(c[1] - (top + i * (bot - top) / 4)) < .3 * sp for i in range(5)):
+                            checks.append(f"{where}: touches printed ink - move it clear of the note")
+                    if gap_ > (2.4 if k != 'accent' else 4.5) and not (k == 'accent' and (c[1] < top or c[1] > bot)):
+                        checks.append(f"{where}: {gap_:.1f} spaces from its note head - too far")
+                    if sd and ((c[1] < hh_[1]) != (sd == 'down')):
+                        checks.append(f"{where}: on the stem side")
             if k == 'staccato':
                 P.blob(C, .27 * sp, .24 * sp, rng)
             elif k == 'tenuto':
@@ -459,6 +585,14 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             what = m.get('what', 'notes')
             last = int((m.get('to') or {}).get('bar', m['bar']))
             boxes_ = []
+            templates = []
+            if what == 'accents':  # learn this part's accent shape from the clean ones in the range
+                for bn in range(int(m['bar']), last + 1):
+                    g = G.bar(m['mvt'], bn)
+                    if g and g['rest'] <= 1:
+                        templates += [accent_template(G, g, r_) for r_ in printed_accents(G, g, heads(G, g))[:2]]
+                    if len(templates) >= 2:
+                        break
             for bn in range(int(m['bar']), last + 1):
                 g = G.bar(m['mvt'], bn)
                 if not g or g['rest'] > 1:
@@ -473,6 +607,10 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                     if 'notes' in m and bn == int(m['bar']):
                         rects = [r_ for r_ in rects if any(abs((r_.x0 + r_.x1) / 2 - h_[0]) < .9 * g['sp'] for h_ in gh)]
                     pad = .35 * g['sp']
+                elif what == 'accents':
+                    rects, pad = printed_accents(G, g, heads(G, g)), .25 * g['sp']
+                    if not rects and templates:
+                        rects = accents_like(G, g, heads(G, g), templates)
                 elif what == 'accidentals':
                     rects, pad = printed_accidentals(G, g, heads(G, g)), .25 * g['sp']
                 elif what == 'passage':
@@ -630,6 +768,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
     print(f'{len(placed)} marks drawn -> {out}')
     for p in problems:
         print('  !', p)
+    for c_ in checks:
+        print('  CHECK', c_)
+    print(f'{len(checks)} articulation checks failed' if checks else 'articulation checks: all marks at their note heads, opposite the stem, clear of print')
     return placed, problems
 
 

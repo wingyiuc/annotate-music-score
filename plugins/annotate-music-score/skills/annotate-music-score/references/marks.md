@@ -25,7 +25,8 @@
 | `note` | which note head in the bar, 1-based, as numbered in `crop_bars.py` images; `-1` = last |
 | `at` | instead of `note`: a fraction of the bar (0 = start, 1 = end) |
 | `place` | `above` / `below`, when the default is wrong. Not for staccato / tenuto / accent: those always go opposite the stem the renderer reads on the page. |
-| `dx`, `dy` | last-resort nudge in points, after a reviewer or the player saw it |
+| `dx`, `dy` | nudge for words and signs placed by position. Ignored for an articulation whose note the renderer reads, because the engraving rules place those. |
+| `pin` | `{"dx": .., "dy": ..}`: a correction made **after looking at the rendered image** (for a `CHECK` the renderer couldn't solve). Always applied, and the mark is then trusted. |
 
 ## Kinds
 
@@ -44,7 +45,7 @@
 | `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |
 | `cross` | `target` as for circle; `fermata` finds the fermata anywhere in the bar | an X through a printed sign ("NO fermata") |
 | `glasses` | | 👓 the players' "watch the conductor" sign |
-| `highlight` | `what`: `staccato` (the printed dots), `accidentals` (the printed ♯ ♭ ♮), `passage` (a stroke along the run), `notes` (each head; `notes: [1, 3]` to pick); `to: {bar}` to run on through later bars | yellow highlighter over the printed notation to practise: the mark for "drill this" |
+| `highlight` | `what`: `staccato` (the printed dots), `accents` (the printed >, found by shape even where they touch a slur), `accidentals` (the printed ♯ ♭ ♮), `passage` (a stroke along the run), `notes` (each head; `notes: [1, 3]` to pick); `to: {bar}` to run on through later bars | yellow highlighter over the printed notation to practise: the mark for "drill this" |
 
 Spanners (`hairpin`, `line`) stop at the end of a staff; for one that runs over a line break, give a
 second mark on the next staff.

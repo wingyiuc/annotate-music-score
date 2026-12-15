@@ -39,7 +39,10 @@ For the measured sizes and positions of each mark, and the corrections players m
   **above** the note. If the stem points **up**, it goes **below**.
 - In a beamed group, every mark goes on the same side (the head side of the group).
 - **Staccato dot** and **tenuto dash** sit closest to the head, centred on it. Inside the staff
-  they go in a space, never on a line.
+  they go in a space, never on a line, and the space is chosen by **staff position**, not by
+  looking at ink: for a note on a line, the dot goes in the next space; for a note in a space, the
+  dot goes one space beyond. A slur or tie under the head doesn't push the dot away; the dot goes
+  inside the slur.
 - **Accent (>)** goes just outside the staccato/tenuto, usually outside the staff.
 - **Marcato (^)** and **fermata** go **above** the staff.
 - **Right at the note.** An articulation sits directly above or below its note head, about half a

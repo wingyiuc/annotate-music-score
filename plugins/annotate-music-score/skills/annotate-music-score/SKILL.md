@@ -108,6 +108,20 @@ $PY $SK/render_marks.py $W/part.pdf $W/bars.json $W/barmap.json $W/marks.json $W
 ```
 The renderer finds free space for each mark and reports anything it couldn't place.
 
+**Then the articulation check, every render, before any person sees the part.** `render_marks.py`
+checks every dot, tenuto and accent the way a player would, and prints a `CHECK` line for each
+failure:
+- a mark on printed ink (on a note head, stem or beam);
+- a dot touching a note;
+- a mark more than about two spaces from its note head (more for accents outside the staff);
+- a mark on the stem side.
+
+It fixes what it can itself: it re-finds the head and keeps marks clear of slurs and dynamics.
+Whatever is still flagged must be **looked at**. Crop the spot (`crop_bars.py`), view the image,
+and correct the mark with a `pin` (`{"dx": .., "dy": ..}` in points, applied on top of the rules)
+until the check line is gone. Don't hand over a part with `CHECK` lines; they are exactly the
+mistakes a player finds on the first read.
+
 ### 5. Review — the three lenses, then an independent judge
 
 This is the step that makes the result trustworthy. Run it before the player ever sees the part.
