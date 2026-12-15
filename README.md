@@ -17,8 +17,9 @@ clear of the printed ink. Before you see anything, a fan-out of reviewer agents 
    for everyone.
 
 An independent judge agent then decides each finding, so you get a clean part, not a list of 100
-questions. A local review app lets you draw a box over anything and comment; Claude fixes it and
-the box turns green.
+questions. A local review app shows every mark with the source's own words: you resolve what's right,
+or send back what's wrong. Findings go from **to do** (fix needed) to **fixed** (please check)
+to **resolved & archived**.
 
 ## Install
 

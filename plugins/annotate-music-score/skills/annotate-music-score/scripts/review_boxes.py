@@ -1,16 +1,17 @@
-"""Put a review box round every group of marks, carrying the source's own words, so the player can
-check each annotation against what the conductor actually wrote.
+"""Put a box round every group of marks, carrying the source's own words, so the player can check
+each annotation against what the conductor actually wrote. The marks have already been made by
+an agent and reviewed by others, so each box starts at level 2, "fixed — please check & resolve".
 
 usage: review_boxes.py WORKDIR [--who "the conductor's name"] [--dropped dropped_a.json ...]
 
 Reads WORKDIR/part.pdf, bars.json, barmap.json, marks.json, placed.json, pagesize.json and writes
-open ("review") boxes into WORKDIR/annotations.json for the review app:
+"fixed" boxes into WORKDIR/annotations.json for the review app:
   * one box per source instruction per staff, round all the marks made for it, with the note
     "<who>: <the source text>" and what was marked;
   * with --dropped, one box at the first bar of every instruction that was deliberately NOT
     marked, with the reason, so the player can catch anything skipped wrongly.
 Box ids are stable, so re-running updates the boxes; boxes the player has already commented on
-(to do / fixed) are left alone (the ids it made are kept in review_boxes_ids.json), and boxes for marks that no longer exist are removed.
+(their comment, or status to do) are left alone (the ids it made are kept in review_boxes_ids.json), and boxes for marks that no longer exist are removed.
 """
 import json
 import os
@@ -76,7 +77,7 @@ for (why, page, staff), items in groups.items():
     bars = sorted({m['bar'] for m in ms}, key=lambda x: int(x) if str(x).isdigit() else 0)
     where = f"{ms[0]['mvt']} bar{'s' if len(bars) > 1 else ''} {', '.join(map(str, bars))}"
     aid = str(uuid.uuid5(NS, f'{why}|{page}|{staff}'))
-    boxes[aid] = dict(doc='part', page=page, box=norm(page, r), status='review', comment='',
+    boxes[aid] = dict(doc='part', page=page, box=norm(page, r), status='fixed', comment='',
                       note=f"{who}: {clean(why)}\nMarked ({where}): {describe(ms)}. Ids: {', '.join(m['id'] for m in ms)}")
 
 for path in dropped:
@@ -88,7 +89,7 @@ for path in dropped:
             continue
         r = fitz.Rect(G.to_page(b['page'], b['x0'], b['top'] - 3 * b['sp']), G.to_page(b['page'], b['x1'], b['bot'] + 3 * b['sp']))
         aid = str(uuid.uuid5(NS, f"dropped|{it.get('id') or it.get('item')}|{path}"))
-        boxes[aid] = dict(doc='part', page=b['page'], box=norm(b['page'], r, 0), status='review', comment='',
+        boxes[aid] = dict(doc='part', page=b['page'], box=norm(b['page'], r, 0), status='fixed', comment='',
                           note=f"NOT MARKED — {it.get('reason', '')}\n{who}: {it.get('mvt')} m. {', '.join(map(str, bars))}"
                                f"{' [' + ', '.join(it['to']) + ']' if it.get('to') else ''}: {it.get('text', '')}")
 
@@ -96,7 +97,7 @@ path = os.path.join(W, 'annotations.json')
 ids_path = os.path.join(W, 'review_boxes_ids.json')  # which boxes this script made (the app allows no extra keys)
 cur = json.load(open(path)) if os.path.exists(path) else {}
 mine = set(json.load(open(ids_path))) if os.path.exists(ids_path) else set()
-keep = {k: v for k, v in cur.items() if k not in mine or v.get('status') in ('todo', 'fixed') or v.get('comment')}
+keep = {k: v for k, v in cur.items() if k not in mine or v.get('status') == 'todo' or v.get('comment')}
 json.dump(sorted(mine | set(boxes)), open(ids_path, 'w'))
 for k, v in boxes.items():
     if k not in keep:

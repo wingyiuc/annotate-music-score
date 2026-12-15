@@ -118,21 +118,30 @@ $PY $SK/render_pages.py $W/annotated.pdf $W/part
 echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
 $PY <skill>/app/server.py $W 18770        # http://127.0.0.1:18770/?view=side-by-side
 ```
-- If the player wants to check the marks against the source (recommended for a conductor's notes),
-  first put a box round every mark group, carrying the source's own words, plus a box for every
-  instruction that was deliberately not marked, with the reason:
+Every comment box is at one of two levels, then archived:
+
+| level | status | colour | meaning |
+|---|---|---|---|
+| 1 | `todo` | orange | **Finding, fix needed.** A comment from the player, or a finding from a reviewer. |
+| 2 | `fixed` | green | **Fixed, review needed.** An agent made the change; no human has signed it off yet. |
+| — | archived | grey (hidden unless **Show resolved & archived** is on) | The player clicked **✓ Resolved**. |
+
+The player checks each level-2 box. If it's right, they click **✓ Resolved**: it's archived and the
+app confirms it. If it's wrong, they type what's wrong and **Post**, or click **↺ Not fixed — send
+back**: it goes back to level 1. An archived box can be reopened from the archive view.
+
+- **First hand-over**: every mark was made by one agent and checked by the reviewers and the judge,
+  so each one is already level 2. Put a box round every mark group, carrying the source's own words,
+  plus one for every instruction that was deliberately not marked, with the reason:
   ```bash
   $PY $SK/review_boxes.py $W --who "<conductor's name>" --dropped $W/dropped_*.json
   ```
-  The player steps through them with **Next to check ▶**, clicks **Resolved ✓** when a box is right,
-  or types what's wrong (the box turns orange, "to do").
-- Give the player the PDF path and the app link. In the app they drag a box over anything and type
-  a comment.
-- A commented box turns orange (**to do**). When asked to "address the comments", read
-  `$W/annotations.json`, open the area with `crop_bars.py`, and change `marks.json`.
-- Re-render the PDF and pages, set each comment's `status` to `fixed` and add a one-line `note`
-  saying what changed (the app polls and redraws).
-- The player clicks **Resolved** (archived) or **Not fixed yet** (back to to do).
+- Give the player the PDF path and the app link. They can also drag a box over anything and type
+  a comment, which makes a new level-1 finding.
+- When asked to "address the comments", read the `todo` boxes in `$W/annotations.json`, open each
+  area with `crop_bars.py`, and change `marks.json` (`why` = the player's words). Re-render the PDF
+  and the pages, then set each box's `status` to `fixed` with a one-line `note` saying what changed.
+  The app polls and redraws.
 - Commit nothing from `W` to a public place.
 
 ### Learning from the player

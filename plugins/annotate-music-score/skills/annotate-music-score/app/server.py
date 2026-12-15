@@ -12,8 +12,11 @@ WORKDIR holds:
                            (app_bars.py)
   annotations.json         comments / review boxes (review_boxes.py writes the first ones)
   annotations-archive.json resolved ones
-Comment status: review (a finding to check) -> todo (the player wrote feedback, waiting for Claude)
--> fixed (Claude changed it, the player checks) -> resolved (archived).
+Two levels, then the archive:
+  todo   level 1 — a finding, fix needed (the player's comment, or a reviewer's finding)
+  fixed  level 2 — Claude (or an agent) made the fix; the player checks it. Wrong again -> todo.
+                   Right -> resolved, which moves it to annotations-archive.json (shown on request).
+Agent-made marks that already went through an agent review start at fixed.
 Only answers requests to localhost.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -69,7 +72,15 @@ def page_html():
 
 
 def load():
-    return json.loads(state.read_text()) if state.exists() else {}
+    rows = json.loads(state.read_text()) if state.exists() else {}
+    for a in rows.values():  # older files: "review" findings are fixes waiting for the player
+        if a.get('status') == 'review':
+            a['status'] = 'fixed'
+    return rows
+
+
+def load_archive():
+    return json.loads(archive.read_text()) if archive.exists() else {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -96,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(page_html()[0], 'text/html; charset=utf-8')
         if path == '/annotations':
             return self.send(json.dumps(load()).encode(), 'application/json')
+        if path == '/archive':
+            return self.send(json.dumps(load_archive()).encode(), 'application/json')
         if path == '/version':
             imgs = [f.stat().st_mtime_ns for d in ('part', 'score') if (base / d).exists() for f in (base / d).glob('p-*.jpg')]
             ann = str(state.stat().st_mtime_ns) if state.exists() else '0'
@@ -128,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             if a is not None:
                 if not isinstance(a, dict) or not {'doc', 'page', 'box', 'comment'} <= set(a) <= {'doc', 'page', 'box', 'comment', 'resolved', 'status', 'note'}:
                     raise ValueError
-                if a.get('status') not in (None, 'fixed', 'review', 'todo') or not isinstance(a.get('note', ''), str) or len(a.get('note', '')) > 4000:
+                if a.get('status') not in (None, 'fixed', 'todo') or not isinstance(a.get('note', ''), str) or len(a.get('note', '')) > 4000:
                     raise ValueError
                 if 'resolved' in a and a['resolved'] is not True:
                     raise ValueError
@@ -151,12 +164,15 @@ class Handler(BaseHTTPRequestHandler):
                 rows.pop(key, None)
             elif a.get('resolved'):
                 rows.pop(key, None)
-                arch = json.loads(archive.read_text()) if archive.exists() else {}
+                arch = load_archive()
                 a['resolved'] = {'date': datetime.date.today().isoformat(), 'by': 'player'}
                 arch[key] = a
                 tmp = archive.with_suffix('.tmp'); tmp.write_text(json.dumps(arch, ensure_ascii=False, indent=2)); os.replace(tmp, archive)
             else:
                 rows[key] = a
+                arch = load_archive()
+                if arch.pop(key, None) is not None:  # reopened
+                    tmp = archive.with_suffix('.tmp'); tmp.write_text(json.dumps(arch, ensure_ascii=False, indent=2)); os.replace(tmp, archive)
             tmp = state.with_suffix('.tmp'); tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=2)); os.replace(tmp, state)
         self.send(b'{}', 'application/json')
 

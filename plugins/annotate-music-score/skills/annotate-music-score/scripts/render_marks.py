@@ -209,8 +209,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                     'fermata': (2.0, 1.1), 'breath': (.75, 1.4), 'cut': (.6, 1.6)}[k]
             w, h = w * sp, h * sp
             if k == 'breath':  # just after the note, above the staff
-                nxt = [q for q in hs if q[0] > x + .5 * sp]
-                cx = (x + nxt[0][0]) / 2 if nxt else x + 1.6 * sp
+                nxt = [q for q in hs if q[0] > x + 1.2 * sp]  # the next real note (detection can double a head)
+                cx = (x + nxt[0][0]) / 2 if nxt else min(x + 1.6 * sp, (x + b['x1']) / 2)
                 r = fitz.Rect(cx - w / 2, top - 1.0 * sp - h, cx + w / 2, top - 1.0 * sp)
                 r = L.search(pno, r, -.3 * sp, 4 * sp)
             elif k == 'cut':  # through the slur at the note: find the curve in the column beside the head
