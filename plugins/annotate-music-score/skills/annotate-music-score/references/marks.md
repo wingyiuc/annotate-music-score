@@ -44,6 +44,7 @@
 | `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |
 | `cross` | `target` as for circle; `fermata` finds the fermata anywhere in the bar | an X through a printed sign ("NO fermata") |
 | `glasses` | | 👓 the players' "watch the conductor" sign |
+| `highlight` | `what`: `staccato` (the printed dots), `accidentals` (the printed ♯ ♭ ♮), `passage` (a stroke along the run), `notes` (each head; `notes: [1, 3]` to pick); `to: {bar}` to run on through later bars | yellow highlighter over the printed notation to practise: the mark for "drill this" |
 
 Spanners (`hairpin`, `line`) stop at the end of a staff; for one that runs over a line break, give a
 second mark on the next staff.

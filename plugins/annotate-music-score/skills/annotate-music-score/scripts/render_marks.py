@@ -29,6 +29,8 @@ Kinds:
   shorten  {"value": "eighth" | "16th"}  a flag on the note's stem and a rest after it (a quarter
            becomes eighth + eighth rest): the conductor's "clip it", "short", "8th + rest"
   glasses  the players' "watch the conductor" sign
+  highlight {"what": "staccato" | "accidentals" | "notes" | "passage", "to": {"bar": n}, "notes": [..]}
+           yellow highlighter over printed notation, for "drill this"
 Every placed mark avoids the printed ink and the marks already placed; where it ended up is written to
 --placed (page rectangles), for the review app and the reviewers.
 """
@@ -160,6 +162,99 @@ def ideal_y(G, b, head, side, kind, half):
     return ty
 
 
+def printed_parts(G, b):
+    """Connected bits of printed ink in a bar with the staff lines taken out: (rect, ink count)."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    x0, x1 = b['x0'] + (5.5 * sp if b['first_in_staff'] else .3 * sp), b['x1'] - .2 * sp
+    y0, y1 = top - 5 * sp, bot + 5 * sp
+    sub = d[int(y0 * Z):int(y1 * Z), int(x0 * Z):int(x1 * Z)].copy()
+    for i in range(5):  # remove the staff lines (keep pixels that continue above and below them)
+        ly = int((top + i * (bot - top) / 4) * Z - y0 * Z)
+        a_, c_ = ly - int(.12 * sp * Z), ly + int(.12 * sp * Z) + 1
+        if 0 < a_ and c_ < sub.shape[0] - 1:
+            keep = sub[a_ - 2] & sub[c_ + 1]
+            sub[a_:c_] &= keep
+    lab, n = ndimage.label(sub)
+    out = []
+    for k_, sl in enumerate(ndimage.find_objects(lab), 1):
+        r = fitz.Rect(x0 + sl[1].start / Z, y0 + sl[0].start / Z, x0 + sl[1].stop / Z, y0 + sl[0].stop / Z)
+        out.append((r, int((lab[sl] == k_).sum())))
+    return out
+
+
+def printed_dots(G, b, hs):
+    """Printed staccato dots: small round blobs just above or below a note head."""
+    sp = b['sp']
+    found = []
+    for r, n in printed_parts(G, b):
+        if not (.25 * sp <= r.width <= .75 * sp and .25 * sp <= r.height <= .75 * sp and n >= .5 * r.width * r.height * Z * Z):
+            continue
+        cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
+        if any(abs(cx - hx) < .9 * sp and .45 * sp < abs(cy - hy) < 2.6 * sp for hx, hy in hs):
+            found.append(r)
+    return found
+
+
+def true_heads(G, b, hs):
+    """Note heads corrected by their stems (a beam or flag end is not a head), one per note."""
+    out = []
+    for h in hs:
+        sd, hh = G.stem_info(b, h)
+        if not sd and not (b['top'] - .5 * b['sp'] < h[1] < b['bot'] + .5 * b['sp']) is False and h[1] < b['top'] - 1.5 * b['sp']:
+            continue
+        if not sd:  # no stem confirms it: keep it only if it is a stemless (whole / half-rest-like) head inside the staff area
+            if not (b['top'] - 3 * b['sp'] < h[1] < b['bot'] + 3 * b['sp']) or G.stem_info(b, (h[0], h[1]))[0] is None and any(
+                    abs(h[0] - o[0]) < 1.2 * b['sp'] for o in hs if o is not h):
+                continue
+        hh = hh if sd else h
+        if not any(abs(hh[0] - o[0]) < .7 * b['sp'] and abs(hh[1] - o[1]) < .7 * b['sp'] for o in out):
+            out.append(hh)
+    return out
+
+
+def printed_accidentals(G, b, hs):
+    """Printed sharps / flats / naturals: a column of ink just left of a note head (they often touch
+    ledger lines, so look at the ink left of each head rather than for a separate shape)."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    lines = [top + i * (bot - top) / 4 for i in range(5)]
+    found = []
+    bls = G.pages[b['page']]['staves'][b['staff']]['bars'] if 'staff' in b else []
+    for hx, hy in true_heads(G, b, hs):
+        x0, x1 = hx - 1.9 * sp, hx - .75 * sp
+        x0 = max([x0] + [bl + .3 * sp for bl in bls if bl < hx])  # never across a barline
+        y0, y1 = hy - 1.6 * sp, hy + 1.6 * sp
+        a = d[int(y0 * Z):int(y1 * Z), int(x0 * Z):int(x1 * Z)].copy()
+        if not a.size:
+            continue
+        rows = np.arange(a.shape[0]) / Z + y0
+        for l in lines:  # staff lines and ledger lines are horizontal; drop thin full-width rows
+            a[np.abs(rows - l) < .12 * sp] = False
+        a[a.mean(1) > .85] = False
+        cols = a.any(0)
+        wide = (a.sum(1) >= .45 * sp * Z).sum()  # crossbars / a bowl; a stem or barline is one thin line
+        if a.mean() > .12 and cols.sum() > .25 * sp * Z and (a.any(1)).sum() > 1.4 * sp * Z and wide >= .2 * sp * Z:
+            xs = np.nonzero(cols)[0]; ys = np.nonzero(a.any(1))[0]
+            found.append(fitz.Rect(x0 + xs.min() / Z, y0 + ys.min() / Z, x0 + (xs.max() + 1) / Z, y0 + (ys.max() + 1) / Z))
+    return found
+
+
+def highlighter(P, tp, r, rng, pad):
+    """A stroke of yellow highlighter over r: soft rounded ends, slightly uneven, see-through."""
+    q = fitz.Rect(r.x0 - pad, r.y0 - pad, r.x1 + pad, r.y1 + pad)
+    rad = min(q.height, q.width) / 2
+    pts = []
+    for i in range(9):  # right end
+        a = -math.pi / 2 + math.pi * i / 8
+        pts.append((q.x1 - rad + rad * math.cos(a), (q.y0 + q.y1) / 2 + q.height / 2 * math.sin(a) + rng.uniform(-.15, .15)))
+    for i in range(9):  # left end
+        a = math.pi / 2 + math.pi * i / 8
+        pts.append((q.x0 + rad + rad * math.cos(a), (q.y0 + q.y1) / 2 + q.height / 2 * math.sin(a) + rng.uniform(-.15, .15)))
+    P.sh.draw_polyline([tp(p) for p in pts])
+    P.sh.finish(fill=(1.0, 0.86, 0.1), color=None, closePath=True, fill_opacity=.42)
+
+
 def find_slur(G, b, x, head, above):
     """Height of the slur passing over (or under) x: the thin dark run nearest the head on the slur
     side, looked for a little to the side of the stem so the stem itself isn't found."""
@@ -238,7 +333,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         return pens[pno]
 
     # small signs first (they sit closest to the notes), then words, then spanners and rings
-    order = {'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
+    order = {'highlight': -1, 'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
              'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6}
     for m in sorted(spec['marks'], key=lambda m: order.get(m['kind'], 9)):
         b = G.bar(m['mvt'], m['bar'])
@@ -327,6 +422,45 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             elif k == 'cut':
                 P.stroke([tp((r.x0, r.y1)), tp((r.x1, r.y0))], .3 * sp, rng, 'taper', .02)
             box = r
+        elif k == 'highlight':
+            # a yellow highlighter over printed notation to drill: "what" = staccato | accidentals |
+            # notes | passage, over this bar or through to {"to": {"bar": n}} (same movement);
+            # "notes": [1, 3] limits it to those notes of the first bar.
+            what = m.get('what', 'notes')
+            last = int((m.get('to') or {}).get('bar', m['bar']))
+            boxes_ = []
+            for bn in range(int(m['bar']), last + 1):
+                g = G.bar(m['mvt'], bn)
+                if not g or g['rest'] > 1:
+                    continue
+                gh = heads(G, g)
+                if 'notes' in m and bn == int(m['bar']):
+                    gh = [h_ for i_, h_ in enumerate(gh, 1) if i_ in m['notes']]
+                Pg = pen(g['page'])
+                tpg = lambda q, g=g: G.to_page(g['page'], q[0], q[1])
+                if what == 'staccato':
+                    rects = printed_dots(G, g, heads(G, g))
+                    if 'notes' in m and bn == int(m['bar']):
+                        rects = [r_ for r_ in rects if any(abs((r_.x0 + r_.x1) / 2 - h_[0]) < .9 * g['sp'] for h_ in gh)]
+                    pad = .35 * g['sp']
+                elif what == 'accidentals':
+                    rects, pad = printed_accidentals(G, g, heads(G, g)), .25 * g['sp']
+                elif what == 'passage':
+                    xs_ = [h_[0] for h_ in gh] or [g['x0'] + g['sp'], g['x1'] - g['sp']]
+                    rects = [fitz.Rect(min(xs_) - .6 * g['sp'], g['top'] - .4 * g['sp'], max(xs_) + .6 * g['sp'], g['bot'] + .4 * g['sp'])]
+                    pad = 0
+                else:  # notes: each head
+                    rects = [fitz.Rect(hx - .55 * g['sp'], hy - .45 * g['sp'], hx + .55 * g['sp'], hy + .45 * g['sp']) for hx, hy in true_heads(G, g, gh)]
+                    pad = .15 * g['sp']
+                for r_ in rects:
+                    highlighter(Pg, tpg, r_, rng, pad)
+                    boxes_.append((g['page'], r_))
+            if not boxes_:
+                problems.append(f"{m.get('id')}: nothing found to highlight ({what}) at {m['mvt']} bar {m['bar']}"); continue
+            for pg_, r_ in boxes_:
+                pr = fitz.Rect(G.to_page(pg_, r_.x0, r_.y0), G.to_page(pg_, r_.x1, r_.y1))
+                placed.append(dict(id=m.get('id'), page=pg_, rect=[round(v, 2) for v in pr], kind=k, mvt=m['mvt'], bar=m['bar']))
+            continue
         elif k == 'shorten':
             # a conductor's way to shorten a note in the part: a flag on its stem and a rest after it
             # (quarter -> eighth + eighth rest). "value": "eighth" (default) or "16th" (two flags).

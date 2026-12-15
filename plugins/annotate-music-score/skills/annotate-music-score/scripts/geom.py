@@ -125,11 +125,12 @@ class Geometry:
                 runs.append((start, len(col) - 1))
             for a, z in runs:
                 ya, yb = (y0 + a) / k, (y0 + z) / k
-                if yb - ya >= 2.5 * sp and ya - sp <= Y <= yb + sp and (best is None or yb - ya > best[1] - best[0]):
-                    best = (ya, yb, c / k)
+                score = abs(c / k - X) - .05 * (yb - ya)  # the nearest stem, not just the longest
+                if yb - ya >= 2.5 * sp and ya - sp <= Y <= yb + sp and (best is None or score < best[3]):
+                    best = (ya, yb, c / k, score)
         if best is None:
             return None, head
-        ya, yb, cx = best
+        ya, yb, cx, _ = best
 
         def mass(x0, x1, yt, ybm):
             a = d[max(int(yt * k), 0):int(ybm * k), max(int(x0 * k), 0):int(x1 * k)]
