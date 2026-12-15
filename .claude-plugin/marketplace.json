@@ -1,0 +1,13 @@
+{
+  "name": "annotate-music-score",
+  "owner": {"name": "wingyiuc"},
+  "metadata": {"description": "Rehearsal markings for musicians' parts, in pen-style handwriting."},
+  "plugins": [
+    {
+      "name": "annotate-music-score",
+      "source": "./plugins/annotate-music-score",
+      "description": "Put a conductor's marks (from a marked score or written notes) or your own onto your part PDF in clean handwriting, reviewed bar by bar, across the orchestra and for whole-piece instructions.",
+      "category": "productivity"
+    }
+  ]
+}

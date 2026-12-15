@@ -1,0 +1,166 @@
+"""Local review app: the annotated part (and, in score mode, the conductor's score beside it), with
+comment boxes and the list of findings to review underneath.
+
+usage: server.py WORKDIR [PORT]      then open http://127.0.0.1:PORT/?view=side-by-side
+
+WORKDIR holds:
+  part/p-1.jpg ...         rendered pages of the annotated part        (render_pages.py)
+  score/p-1.jpg ...        optional: the marked score; without it the score side is hidden
+  app.json                 optional: {"title": "Symphony No. 2 · Horn 3", "part": "Horn 3",
+                                      "score": "Conductor"}
+  app_bars.json            optional, score mode: score bar <-> part bar boxes, for 'Follow pointer'
+                           (app_bars.py)
+  annotations.json         comments / review boxes (review_boxes.py writes the first ones)
+  annotations-archive.json resolved ones
+Comment status: review (a finding to check) -> todo (the player wrote feedback, waiting for Claude)
+-> fixed (Claude changed it, the player checks) -> resolved (archived).
+Only answers requests to localhost.
+"""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Lock
+from urllib.parse import urlsplit
+import datetime, json, math, os, re, shutil, sys, uuid
+
+app = Path(__file__).resolve().parent
+base = Path(sys.argv[1]).resolve()
+port = int(sys.argv[2]) if len(sys.argv) > 2 else 18770
+state = base / 'annotations.json'
+archive = base / 'annotations-archive.json'
+lock = Lock()
+
+
+def page_file(d, n):
+    for name in (f'p-{n}.jpg', f'p-{n:02d}.jpg'):
+        if (base / d / name).exists():
+            return base / d / name
+    return None
+
+
+def count(d):
+    n = 0
+    while page_file(d, n + 1):
+        n += 1
+    return n
+
+
+def config():
+    c = json.loads((base / 'app.json').read_text()) if (base / 'app.json').exists() else {}
+    part, score = c.get('part', 'Part'), c.get('score', 'Conductor')
+    title = c.get('title', f'{part} · annotations')
+    return title, part, score
+
+
+def page_html():
+    title, part, score = config()
+    counts = {'score': count('score'), 'part': count('part')}
+    js = lambda s: s.replace('\\', '\\\\').replace("'", "\\'").replace('<', '\\u003c')
+    html = (app / 'index.html').read_text(encoding='utf-8')
+    bars = (base / 'app_bars.json').read_text() if (base / 'app_bars.json').exists() else '[]'
+    html = html.replace('__BARS__', bars, 1)
+    html = (html.replace('__COUNTS__', json.dumps(counts)).replace('__SCORENAME__', js(score))
+            .replace('__STOREKEY__', js('ams-' + re.sub(r'\W+', '-', title.lower()) + '-drafts-v1'))
+            .replace('__FILE__', js(f'{title} - boxed comments.json'))
+            .replace('__NSCORE__', str(max(counts['score'], 1))).replace('__SCORESTART__', '1' if counts['score'] < 3 else '3')
+            .replace('__NPART__', str(counts['part'])).replace('__SCORELONG__', f'{score}’s score').replace('__TITLE__', title).replace('__PART__', part))
+    if not counts['score']:  # notes or self mode: part only
+        html = html.replace('</title>', '</title><style>.duo{grid-template-columns:minmax(0,1fr)!important}#score{display:none!important}</style>', 1)
+    return html.encode('utf-8'), counts
+
+
+def load():
+    return json.loads(state.read_text()) if state.exists() else {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def allowed(self):
+        return self.headers.get('Host') in {f'localhost:{port}', f'127.0.0.1:{port}'}
+
+    def send(self, content, typ):
+        self.send_response(200)
+        self.send_header('Content-Type', typ)
+        self.send_header('Content-Length', str(len(content)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(content)
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.send_error(403)
+        path = urlsplit(self.path).path
+        if path == '/':
+            return self.send(page_html()[0], 'text/html; charset=utf-8')
+        if path == '/annotations':
+            return self.send(json.dumps(load()).encode(), 'application/json')
+        if path == '/version':
+            imgs = [f.stat().st_mtime_ns for d in ('part', 'score') if (base / d).exists() for f in (base / d).glob('p-*.jpg')]
+            ann = str(state.stat().st_mtime_ns) if state.exists() else '0'
+            return self.send(json.dumps({'img': str(max(imgs, default=0)), 'ann': ann}).encode(), 'application/json')
+        m = re.fullmatch(r'/page/(part|score)/(\d{1,4})', path)
+        if m:
+            f = page_file(m.group(1), int(m.group(2)))
+            if f:
+                self.send_response(200); self.send_header('Content-Type', 'image/jpeg')
+                self.send_header('Cache-Control', 'no-cache')
+                self.send_header('Content-Length', str(f.stat().st_size)); self.end_headers()
+                with f.open('rb') as src:
+                    shutil.copyfileobj(src, self.wfile)
+                return
+        self.send_error(404)
+
+    def do_POST(self):
+        if not self.allowed() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
+            return self.send_error(403)
+        if self.path != '/annotations':
+            return self.send_error(404)
+        counts = {'score': count('score'), 'part': count('part')}
+        try:
+            size = int(self.headers['Content-Length'])
+            if not 0 < size <= 60000 or self.headers.get_content_type() != 'application/json':
+                raise ValueError
+            data = json.loads(self.rfile.read(size))
+            key = str(uuid.UUID(data['id']))
+            a = data['annotation']
+            if a is not None:
+                if not isinstance(a, dict) or not {'doc', 'page', 'box', 'comment'} <= set(a) <= {'doc', 'page', 'box', 'comment', 'resolved', 'status', 'note'}:
+                    raise ValueError
+                if a.get('status') not in (None, 'fixed', 'review', 'todo') or not isinstance(a.get('note', ''), str) or len(a.get('note', '')) > 4000:
+                    raise ValueError
+                if 'resolved' in a and a['resolved'] is not True:
+                    raise ValueError
+                if a['doc'] not in counts or type(a['page']) is not int or not 1 <= a['page'] <= counts[a['doc']]:
+                    raise ValueError
+                if not isinstance(a['comment'], str) or len(a['comment']) > 8000:
+                    raise ValueError
+                if not isinstance(a['box'], list) or len(a['box']) != 4:
+                    raise ValueError
+                x, y, w, h = a['box']
+                if not all(type(v) in (int, float) and math.isfinite(v) for v in a['box']):
+                    raise ValueError
+                if min(x, y) < 0 or min(w, h) <= 0 or x + w > 1.000001 or y + h > 1.000001:
+                    raise ValueError
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return self.send_error(400)
+        with lock:
+            rows = load()
+            if a is None:
+                rows.pop(key, None)
+            elif a.get('resolved'):
+                rows.pop(key, None)
+                arch = json.loads(archive.read_text()) if archive.exists() else {}
+                a['resolved'] = {'date': datetime.date.today().isoformat(), 'by': 'player'}
+                arch[key] = a
+                tmp = archive.with_suffix('.tmp'); tmp.write_text(json.dumps(arch, ensure_ascii=False, indent=2)); os.replace(tmp, archive)
+            else:
+                rows[key] = a
+            tmp = state.with_suffix('.tmp'); tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=2)); os.replace(tmp, state)
+        self.send(b'{}', 'application/json')
+
+
+if __name__ == '__main__':
+    print(f'review app on http://127.0.0.1:{port}/?view=side-by-side  (work dir {base})')
+    ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()

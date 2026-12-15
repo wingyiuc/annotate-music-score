@@ -1,0 +1,48 @@
+# marks.json
+
+```json
+{
+  "ink": "red",
+  "marks": [
+    {"id": "n014", "mvt": "I", "bar": 40, "note": 1, "kind": "circle", "target": "dynamic",
+     "why": "notes: m. 40. Circle the p and write sub. next to it."},
+    {"id": "n015", "mvt": "I", "bar": 40, "note": 1, "kind": "text", "text": "sub.",
+     "place": "below", "why": "same note"}
+  ]
+}
+```
+
+`ink`: `red` (default, like a conductor's pencil), `pencil`, `blue`, `green` or `[r, g, b]`.
+
+## Every mark
+
+| key | |
+|---|---|
+| `id` | unique and stable (`n014`, `s12-3`); reviewers and comments refer to it |
+| `mvt`, `bar` | exactly as in `barmap.json` |
+| `kind` | see below |
+| `why` | the source, quoted. Required. |
+| `note` | which note head in the bar, 1-based, as numbered in `crop_bars.py` images; `-1` = last |
+| `at` | instead of `note`: a fraction of the bar (0 = start, 1 = end) |
+| `place` | `above` / `below`, when the default is wrong |
+| `dx`, `dy` | last-resort nudge in points, after a reviewer or the player saw it |
+
+## Kinds
+
+| kind | extra keys | drawn |
+|---|---|---|
+| `staccato` `tenuto` `accent` `marcato` | | on the note-head side, clear of ink |
+| `fermata` | | above the staff |
+| `breath` | | a comma after the note, above the staff |
+| `caesura` | (`at`/`note` optional; default end of bar) | // through the top of the staff |
+| `cut` | | a slash through the slur at the note: "break the slur here" |
+| `dynamic` | `text`: `pp`, `mf`, `sfz` … | handwritten, leaning right, below the staff |
+| `text` | `text`, `box: true` | words, above the staff unless `place: below` |
+| `hairpin` | `dir`: `cresc`/`dim`, `to: {bar, note or at}` | ruled lines, below the staff |
+| `line` | `text` (e.g. `rit.`), `to` | words then a dashed extender |
+| `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |
+| `cross` | `target` as for circle; `fermata` finds the fermata anywhere in the bar | an X through a printed sign ("NO fermata") |
+| `glasses` | | 👓 the players' "watch the conductor" sign |
+
+Spanners (`hairpin`, `line`) stop at the end of a staff; for one that runs over a line break, give a
+second mark on the next staff.

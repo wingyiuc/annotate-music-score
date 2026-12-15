@@ -1,0 +1,375 @@
+"""Draw marks.json onto the part in pen-and-ink handwriting.
+
+usage: render_marks.py PART.pdf bars.json barmap.json marks.json OUT.pdf [--placed placed.json]
+
+PART.pdf is the normalised clean part; it is never changed. Every render starts from it, so editing
+marks.json and re-running is the whole edit loop.
+
+marks.json:
+  {"ink": "red" | "pencil" | "blue" | [r, g, b],
+   "marks": [{"id": "n12", "mvt": "No. 4", "bar": 62, "kind": "accent", ...}, ...]}
+
+Where a mark goes (all optional):
+  "note": 2       the 2nd note head in the bar (-1 = last)
+  "at": 0.5       a fraction of the way through the bar (when there is no note to hang it on)
+  "place": "above" | "below"     default: articulations on the note-head side, dynamics below,
+                                 words above
+  "to": {"bar": 64, "note": -1, "at": 1.0}   where a hairpin / bracket / line ends (same movement)
+  "dx", "dy"      a final nudge in points, for the rare hand correction
+
+Kinds:
+  staccato, accent, tenuto, marcato, fermata, breath, caesura          small signs at a note
+  dynamic  {"text": "pp"}          written dynamic (leans right)
+  text     {"text": "sub. p", "box": true}   words; "box" draws a pen box round them
+  hairpin  {"dir": "cresc" | "dim", "to": {...}}
+  line     {"to": {...}, "text": "rit."}      a dashed extender after optional words
+  circle   {"target": "dynamic" | "above" | "fermata" | "note"}   ring a printed sign (found in the scan)
+  cross    {"target": "fermata" | "above" | "dynamic" | "note"}   strike a printed sign out
+  cut      a short slash through a slur, at a note ("break the slur here")
+  glasses  the players' "watch the conductor" sign
+Every placed mark avoids the printed ink and the marks already placed; where it ended up is written to
+--placed (page rectangles), for the review app and the reviewers.
+"""
+import json
+import math
+import os
+import sys
+
+import fitz
+import numpy as np
+from scipy import ndimage
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from geom import Geometry, Z  # noqa: E402
+from ink import DYN, Pen, rng_for, text_width, bez, rot  # noqa: E402
+
+SMALL = {'staccato', 'accent', 'tenuto', 'marcato', 'fermata'}
+
+
+class Layout:
+    def __init__(self, G):
+        self.G = G
+        self.taken = {}  # page -> [Rect] (deskewed frame) of marks placed so far
+
+    def ink_frac(self, pno, r):
+        d = self.G.dark(pno)
+        a = d[max(int(r.y0 * Z), 0):max(int(r.y1 * Z), 0), max(int(r.x0 * Z), 0):max(int(r.x1 * Z), 0)]
+        return float(a.mean()) if a.size else 1.0
+
+    def free(self, pno, r, tol=0.02):
+        if any(r.intersects(t) for t in self.taken.get(pno, [])):
+            return False
+        return self.ink_frac(pno, r) <= tol
+
+    def take(self, pno, r):
+        self.taken.setdefault(pno, []).append(fitz.Rect(r))
+
+    def spot(self, pno, r, step, limit, sp, tol=0.02):
+        """Free place for words: first straight away from the staff (at most `limit`), then sideways
+        (right first, then left, up to 10 spaces) at each height, so words never wander off into the
+        next staff. Falls back to the least-inked try."""
+        tries = []
+        n_v = int(limit / abs(step)) + 1
+        pad = .35 * sp  # a little air round words, so they never touch print
+        for dx in [0] + [s_ * k * sp for k in range(1, 11) for s_ in (1, -1)]:
+            for i in range(n_v):
+                q = r + (dx, i * step, dx, i * step)
+                if self.free(pno, q + (-pad, -pad, pad, pad), tol):
+                    return q
+                tries.append((self.ink_frac(pno, q) + .2 * (abs(dx) / sp + i) / 10, q))
+        return min(tries, key=lambda t: t[0])[1]
+
+    def search(self, pno, r, step, limit, tol=0.02):
+        """Move rect r by `step` (dy, signed) until it is free; give up after `limit` points."""
+        q = fitz.Rect(r)
+        moved = 0.0
+        while not self.free(pno, q, tol) and abs(moved) < limit:
+            q = q + (0, step, 0, step)
+            moved += step
+        return q
+
+
+def heads(G, b):
+    return G.heads(b) or G.heads(b, need_stem=False)
+
+
+def anchor(G, b, m, hs=None):
+    """x of the note (or the fraction of the bar) a mark hangs on, and the head if there is one."""
+    sp = b['sp']
+    hs = heads(G, b) if hs is None else hs
+    n = m.get('note')
+    if n is not None and hs:
+        i = n - 1 if n > 0 else n
+        if -len(hs) <= i < len(hs):
+            return hs[i][0], hs[i]
+    start = b['x0'] + (5.5 * sp if b['first_in_staff'] else .8 * sp)
+    if 'at' in m:
+        return start + m['at'] * (b['x1'] - .5 * sp - start), None
+    if hs:
+        return hs[0][0], hs[0]
+    return start + sp, None
+
+
+def find_slur(G, b, x, head, above):
+    """Height of the slur passing over (or under) x: the thin dark run nearest the head on the slur
+    side, looked for a little to the side of the stem so the stem itself isn't found."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    hy = head[1] if head is not None else (top if above else bot)
+    best = None
+    for off in (-.6, .6, -1.0, 1.0):
+        X = int((x + off * sp) * Z)
+        if above:
+            ys = range(int((hy - .9 * sp) * Z), int((top - 6 * sp) * Z), -1)
+        else:
+            ys = range(int((hy + .9 * sp) * Z), int((bot + 6 * sp) * Z))
+        run = 0
+        for y in ys:
+            if 0 <= y < d.shape[0] and d[y, max(X - 1, 0):X + 2].any():
+                run += 1
+            elif run:
+                if run < .5 * sp * Z and not (top * Z <= y <= bot * Z and run < 2):  # thin, and not a staff line
+                    yc = (y - (run / 2 if above else -run / 2) * (1 if above else -1)) / Z
+                    yc = (y + run / 2) / Z if above else (y - run / 2) / Z
+                    if best is None or abs(yc - hy) < abs(best - hy):
+                        best = yc
+                    break
+                run = 0
+    return best
+
+
+def find_printed(G, b, x, where, whole_bar=False):
+    """Bounding box (deskewed frame) of the printed sign nearest x, below or above the staff.
+    where: dynamic/below, above, or fermata (an arc with a dot, above the staff, anywhere in the bar)."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    if where == 'note':
+        return None
+    shape = None
+    if where == 'fermata':
+        where, shape, whole_bar = 'above', 'fermata', True
+    if where == 'above':
+        y0, y1 = top - 6 * sp, top - (.05 if shape else .25) * sp  # a fermata's dot can sit right on the top line
+        want_y = top - 2 * sp
+    else:
+        y0, y1 = bot + .25 * sp, bot + 6 * sp
+        want_y = bot + 2.5 * sp
+    x0, x1 = (b['x0'] - sp, b['x1'] + 2 * sp) if whole_bar else (x - 4 * sp, x + 6 * sp)
+    d = G.dark(b['page'])
+    sub = d[int(y0 * Z):int(y1 * Z), max(int(x0 * Z), 0):int(x1 * Z)]
+    if not sub.size:
+        return None
+    lab, n = ndimage.label(ndimage.binary_dilation(sub, np.ones((int(.5 * sp * Z), int(.5 * sp * Z)))))
+    best = None
+    for k, sl in enumerate(ndimage.find_objects(lab), 1):
+        r = fitz.Rect(x0 + sl[1].start / Z, y0 + sl[0].start / Z, x0 + sl[1].stop / Z, y0 + sl[0].stop / Z)
+        if r.width < .6 * sp or r.height < .6 * sp or r.width > 12 * sp:
+            continue
+        if shape == 'fermata' and not (1.5 * sp <= r.width <= 4 * sp and .7 * sp <= r.height <= 2.6 * sp and 1.1 <= r.width / r.height <= 4):
+            continue
+        dist = math.hypot((r.x0 + r.x1) / 2 - x, ((r.y0 + r.y1) / 2 - want_y) * 1.5)
+        if shape == 'fermata':  # prefer the widest arc-shaped thing nearest the staff
+            dist = abs(r.y1 - top) - r.width
+        if best is None or dist < best[0]:
+            best = (dist, r)
+    return best[1] if best else None
+
+
+def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
+    G = Geometry(part, bars_json, barmap_json)
+    spec = json.load(open(marks_json))
+    ink = spec.get('ink', 'red')
+    L = Layout(G)
+    pens = {}
+    placed, problems = [], []
+
+    def pen(pno):
+        if pno not in pens:
+            pens[pno] = Pen(G.d[pno - 1], ink)
+        return pens[pno]
+
+    # small signs first (they sit closest to the notes), then words, then spanners and rings
+    order = {'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
+             'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6}
+    for m in sorted(spec['marks'], key=lambda m: order.get(m['kind'], 9)):
+        b = G.bar(m['mvt'], m['bar'])
+        if not b:
+            problems.append(f"{m.get('id')}: {m['mvt']} bar {m['bar']} is not in the bar map"); continue
+        pno, sp, top, bot = b['page'], b['sp'], b['top'], b['bot']
+        mid = (top + bot) / 2
+        hs = heads(G, b)
+        x, head = anchor(G, b, m, hs)
+        P = pen(pno)
+        tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0), q[1] + m.get('dy', 0))
+        rng = rng_for(m.get('id'), m['kind'], m['mvt'], m['bar'])
+        k = m['kind']
+        box = None
+        if k in SMALL or k in ('breath', 'cut'):
+            above = m.get('place', 'above' if (head is None or head[1] <= mid or k in ('fermata', 'breath', 'accent', 'marcato')) else 'below') == 'above'
+            w, h = {'staccato': (.55, .55), 'tenuto': (1.4, .35), 'accent': (2.0, 1.1), 'marcato': (1.1, 1.3),
+                    'fermata': (2.0, 1.1), 'breath': (.75, 1.4), 'cut': (.6, 1.6)}[k]
+            w, h = w * sp, h * sp
+            if k == 'breath':  # just after the note, above the staff
+                nxt = [q for q in hs if q[0] > x + .5 * sp]
+                cx = (x + nxt[0][0]) / 2 if nxt else x + 1.6 * sp
+                r = fitz.Rect(cx - w / 2, top - 1.0 * sp - h, cx + w / 2, top - 1.0 * sp)
+                r = L.search(pno, r, -.3 * sp, 4 * sp)
+            elif k == 'cut':  # through the slur at the note: find the curve in the column beside the head
+                yc = find_slur(G, b, x, head, above)
+                if yc is None:
+                    yc = top - 2.2 * sp if above else bot + 2.2 * sp
+                r = fitz.Rect(x - w / 2, yc - h / 2, x + w / 2, yc + h / 2)
+            else:
+                hy = head[1] if head is not None else (top if above else bot)
+                gap = .9 * sp
+                y = hy - gap - h if above else hy + gap
+                if k in ('fermata', 'accent', 'marcato'):  # outside the staff
+                    y = min(y, top - .7 * sp - h) if above else max(y, bot + .7 * sp)
+                r = fitz.Rect(x - w / 2, y, x + w / 2, y + h)
+                r = L.search(pno, r, -.25 * sp if above else .25 * sp, 4 * sp, tol=.04)
+            c = ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+            C = tp(c)
+            if k == 'staccato':
+                P.blob(C, .32 * sp, .27 * sp, rng)
+            elif k == 'tenuto':
+                pts = [(c[0] - w / 2, c[1]), (c[0], c[1] + rng.uniform(-.1, .05)), (c[0] + w / 2, c[1])]
+                P.stroke([tp(q) for q in rot(pts, c, rng.uniform(-.1, .06))], .28 * sp, rng, 'flat', .03)
+            elif k == 'accent':
+                apex = (r.x1, c[1])
+                arms = [[(r.x0, r.y0), apex], [apex, (r.x0, r.y1)]]
+                a2 = rng.uniform(-.12, .12)
+                for arm in arms:
+                    P.stroke([tp(q) for q in rot(arm, apex, a2)], .3 * sp, rng, 'taper', .03)
+            elif k == 'marcato':
+                tipy = r.y0 if above else r.y1
+                basey = r.y1 if above else r.y0
+                P.stroke([tp(q) for q in [(r.x0, basey), (c[0], tipy), (r.x1, basey)]], .3 * sp, rng, 'taper', .03)
+            elif k == 'fermata':
+                arc = bez((r.x0, r.y1), (r.x0, r.y0 - .2 * sp), (r.x1, r.y0 - .2 * sp), (r.x1, r.y1), 14)
+                P.stroke([tp(q) for q in arc], .3 * sp, rng, 'slur', .05)
+                P.blob(tp((c[0], r.y1 - .2 * sp)), .25 * sp, .22 * sp, rng)
+            elif k == 'breath':
+                P.blob(tp((r.x0 + w * .62, r.y0 + h * .26)), w * .36, w * .34, rng, 0)
+                tail = bez((r.x0 + w * .86, r.y0 + h * .3), (r.x0 + w * .88, r.y0 + h * .55), (r.x0 + w * .6, r.y0 + h * .82), (r.x0 + w * .2, r.y1), 10)
+                P.stroke([tp(q) for q in tail], w * .42, rng, 'taper', .03)
+            elif k == 'cut':
+                P.stroke([tp((r.x0, r.y1)), tp((r.x1, r.y0))], .3 * sp, rng, 'taper', .02)
+            box = r
+        elif k == 'caesura':
+            xr = b['x1'] - .9 * sp if 'note' not in m and 'at' not in m else x + 1.2 * sp
+            for off in (-1.6, 0):
+                a, c2 = (xr + off - 1.0, top - .6 * sp), (xr + off + 1.0, top - 2.4 * sp)
+                P.stroke([tp((a[0], c2[1])), tp((c2[0], a[1]))], .35 * sp, rng, 'taper', .02)
+            box = fitz.Rect(xr - 2.8, top - 2.4 * sp, xr + 1.2, top - .6 * sp)
+        elif k in ('dynamic', 'text', 'glasses'):
+            txt = m.get('text', '')
+            dyn = k == 'dynamic' or txt.strip() in DYN
+            size = m.get('size', 1.0) * (2.8 if dyn else 2.5) * sp
+            w = text_width(txt, size, dyn) if k != 'glasses' else 5.2 * sp
+            h = size * (0.8 if dyn else 0.9) if k != 'glasses' else 2.0 * sp
+            above = m.get('place', 'below' if dyn else 'above') == 'above'
+            x0 = x - (.4 * sp if dyn else .3 * sp)
+            if above:
+                y_base = top - 1.2 * sp
+                r = fitz.Rect(x0, y_base - h, x0 + w, y_base)
+                if head is not None:
+                    r = r + (0, min(0, head[1] - 1.5 * sp - r.y1), 0, min(0, head[1] - 1.5 * sp - r.y1))
+                r = L.spot(pno, r, -.3 * sp, 3.5 * sp, sp)
+            else:
+                y_top = bot + 1.4 * sp
+                r = fitz.Rect(x0, y_top, x0 + w, y_top + h)
+                if head is not None:
+                    r = r + (0, max(0, head[1] + 1.5 * sp - r.y0), 0, max(0, head[1] + 1.5 * sp - r.y0))
+                r = L.spot(pno, r, .3 * sp, 3.5 * sp, sp)
+            if k == 'glasses':
+                cy = (r.y0 + r.y1) / 2 + .1 * sp
+                rx, ry = 1.15 * sp, .85 * sp
+                lx, rxc = r.x0 + .3 * sp + rx, r.x1 - .3 * sp - rx
+                for cx in (lx, rxc):
+                    ring = [(cx + rx * math.cos(t / 16 * 6.283), cy + ry * math.sin(t / 16 * 6.283)) for t in range(17)]
+                    P.stroke([tp(q) for q in ring], .3 * sp, rng, 'even', .03)
+                P.stroke([tp(q) for q in bez((lx + rx, cy - .2 * sp), (lx + rx + .3 * sp, cy - .7 * sp), (rxc - rx - .3 * sp, cy - .7 * sp), (rxc - rx, cy - .2 * sp), 8)], .26 * sp, rng, 'flat', .02)
+                P.stroke([tp((r.x0 + .3 * sp, cy - .3 * sp)), tp((r.x0, cy - ry))], .24 * sp, rng, 'taper', .02)
+                P.stroke([tp((r.x1 - .3 * sp, cy - .3 * sp)), tp((r.x1, cy - ry))], .24 * sp, rng, 'taper', .02)
+            else:
+                P.commit()
+                P.words(tp((r.x0, r.y1 - (0.05 * size if dyn else 0.18 * size))), txt, size, rng, dynamic=dyn)
+                if m.get('box'):
+                    q = fitz.Rect(r.x0 - .5 * sp, r.y0 - .4 * sp, r.x1 + .5 * sp, r.y1 + .4 * sp)
+                    pts = [(q.x0, q.y0), (q.x1, q.y0), (q.x1, q.y1), (q.x0, q.y1), (q.x0, q.y0 + .1)]
+                    P.stroke([tp(p) for p in pts], .22 * sp, rng, 'even', .05)
+                    r = q
+            box = r
+        elif k in ('hairpin', 'line'):
+            to = m.get('to') or {}
+            b2 = G.bar(m['mvt'], to.get('bar', m['bar'])) or b
+            x2, _ = anchor(G, b2, {**to, 'at': to.get('at', 1.0)} if 'note' not in to else to)
+            if b2['page'] != pno or b2['staff'] != b['staff']:  # runs on to the next staff: end at this staff's end
+                x2 = G.pages[pno]['staves'][b['staff']]['x1'] - .5 * sp
+                problems.append(f"{m.get('id')}: crosses a line break; drawn to the end of the staff")
+            above = m.get('place', 'below') == 'above'
+            h = 1.5 * sp
+            if above:
+                r = L.search(pno, fitz.Rect(x, top - 1.2 * sp - h, x2, top - 1.2 * sp), -.3 * sp, 8 * sp, tol=.03)
+            else:
+                r = L.search(pno, fitz.Rect(x, bot + 1.6 * sp, x2, bot + 1.6 * sp + h), .3 * sp, 8 * sp, tol=.03)
+            cy = (r.y0 + r.y1) / 2
+            if k == 'hairpin':
+                op = .65 * sp
+                if m.get('dir', 'cresc').startswith('cr'):
+                    P.line(tp((r.x0, cy)), tp((r.x1, cy - op)), .12 * sp + .7); P.line(tp((r.x0, cy)), tp((r.x1, cy + op)), .12 * sp + .7)
+                else:
+                    P.line(tp((r.x0, cy - op)), tp((r.x1, cy)), .12 * sp + .7); P.line(tp((r.x0, cy + op)), tp((r.x1, cy)), .12 * sp + .7)
+            else:
+                xs = r.x0
+                if m.get('text'):
+                    P.commit()
+                    xs += P.words(tp((r.x0, cy + .7 * sp)), m['text'], 2.0 * sp, rng) + .6 * sp
+                while xs < r.x1 - .5 * sp:
+                    P.stroke([tp((xs, cy)), tp((min(xs + sp, r.x1), cy))], .2 * sp, rng, 'flat', .01)
+                    xs += 2 * sp
+            box = r
+        elif k in ('circle', 'cross'):
+            tgt = m.get('target', 'dynamic' if k == 'circle' else 'above')
+            if tgt == 'note' and head is not None:
+                r = fitz.Rect(head[0] - .9 * sp, head[1] - .8 * sp, head[0] + .9 * sp, head[1] + .8 * sp)
+            else:
+                r = find_printed(G, b, x, tgt, whole_bar='note' not in m and 'at' not in m)
+            if r is None:
+                problems.append(f"{m.get('id')}: no printed sign found to {k} near {m['mvt']} bar {m['bar']}"); continue
+            if k == 'circle':
+                q = fitz.Rect(r.x0 - .6 * sp, r.y0 - .5 * sp, r.x1 + .6 * sp, r.y1 + .5 * sp)
+                cx, cy, rx, ry, kk = (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, q.width / 2, q.height / 2, .5523
+                Pp = lambda a, c: (cx + a * rx, cy + c * ry)
+                pts = (bez(Pp(-.2, -1), Pp(-.2 - kk, -1), Pp(-1, -kk), Pp(-1, 0)) + bez(Pp(-1, 0), Pp(-1, kk), Pp(-kk, 1), Pp(0, 1))[1:]
+                       + bez(Pp(0, 1), Pp(kk, 1), Pp(1, kk), Pp(1, 0))[1:] + bez(Pp(1, 0), Pp(1, -kk), Pp(kk, -1.05), Pp(-.05, -1.08))[1:])
+                P.stroke([tp(p) for p in pts], .28 * sp, rng, 'even', .08)
+                r = q
+            else:
+                q = fitz.Rect(r.x0 - .3 * sp, r.y0 - .3 * sp, r.x1 + .3 * sp, r.y1 + .3 * sp)
+                P.stroke([tp((q.x0, q.y0)), tp((q.x1, q.y1))], .32 * sp, rng, 'taper', .03)
+                P.stroke([tp((q.x1, q.y0)), tp((q.x0, q.y1))], .32 * sp, rng, 'taper', .03)
+                r = q
+            box = r
+        else:
+            problems.append(f"{m.get('id')}: unknown kind {k}"); continue
+        if box is not None:
+            L.take(pno, box)
+            pr = fitz.Rect(tp((box.x0, box.y0)), tp((box.x1, box.y1)))
+            placed.append(dict(id=m.get('id'), page=pno, rect=[round(v, 2) for v in pr], kind=k, mvt=m['mvt'], bar=m['bar']))
+    for P in pens.values():
+        P.commit()
+    G.d.save(out, garbage=3, deflate=True)
+    if placed_out:
+        json.dump(placed, open(placed_out, 'w'), indent=1)
+    print(f'{len(placed)} marks drawn -> {out}')
+    for p in problems:
+        print('  !', p)
+    return placed, problems
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    po = None
+    if '--placed' in a:
+        i = a.index('--placed'); po = a[i + 1]; del a[i:i + 2]
+    render(*a[:5], placed_out=po)

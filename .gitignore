@@ -1,0 +1,7 @@
+# never commit music: scores and parts are usually under copyright, conductors' notes are theirs
+*.pdf
+*.png
+*.jpg
+work/
+__pycache__/
+.venv/

@@ -1,0 +1,156 @@
+---
+name: annotate-music-score
+description: Put rehearsal markings onto a musician's part PDF in clean pen-style handwriting — copied from a conductor's marked-up score, from a conductor's written notes (email, rehearsal list), or from the player's own requests — then review them bar by bar, across the orchestra and for whole-piece instructions with a fan-out of reviewer agents, and hand back a playable PDF plus a local review app for the player's comments. Use when someone wants marks, bowings, dynamics, accents, breaths, cuts, "circle the pp", tempo/conducting notes ("in 1"), or conductor's comments added to a part, or wants a marked score transferred onto their part.
+---
+
+# Annotate a music part
+
+The output is the player's **own part**, untouched, with markings added the way a careful player
+would pencil them in: in the right bar, on the right note, clear of the printed ink, in a neat
+handwriting style. Nothing is retyped or re-engraved.
+
+Three ways in (they can be combined):
+
+| mode | input | reference |
+|---|---|---|
+| **score → part** | the conductor's marked full score (PDF) + the part | [references/mode-score.md](references/mode-score.md) |
+| **notes → part** | the conductor's written notes (pasted text, email, PDF) + the part | [references/mode-notes.md](references/mode-notes.md) |
+| **self** | the player says what they want marked | [references/mode-self.md](references/mode-self.md) |
+
+## Ground rules
+
+- **Never publish, upload or commit the music or the notes.** Printed parts and scores are usually
+  under copyright even when the composer isn't, and a conductor's markings and notes are their own
+  work. Keep everything in a work folder on the user's machine.
+- Never change the original PDF. Work on a normalised copy; every render starts from it.
+- All marks live in one `marks.json` (spec: [references/marks.md](references/marks.md)). To change a
+  mark, edit `marks.json` and re-render; never hand-edit the output PDF.
+- Every mark carries `why`: the exact source it came from (the note's words, or "score p12, red >
+  over Cl. 2"). Reviewers and the player see it on hover.
+- Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
+  act, and only what changes what they play or watch for. See
+  [references/conventions.md](references/conventions.md).
+
+## Setup (once per machine)
+
+```bash
+python3 -m venv ~/.annotate-music-score/venv
+~/.annotate-music-score/venv/bin/pip install pymupdf numpy scipy pillow
+bash scripts/get_fonts.sh        # Petaluma Script handwriting font (SIL Open Font License)
+```
+`PY=~/.annotate-music-score/venv/bin/python`, `SK=<this skill's folder>/scripts`, and a work folder
+`W` outside any git repository, e.g. `~/annotate/<piece>-<instrument>/`.
+
+## Workflow
+
+### 1. Prepare the part
+
+```bash
+$PY $SK/normalize.py "part.pdf" $W/part.pdf          # upright pages, no /Rotate
+$PY $SK/detect_bars.py $W/part.pdf $W/bars.json      # staves + barlines (a proposal)
+$PY $SK/overlay.py $W/part.pdf $W/bars.json $W/overlay
+```
+
+### 2. Map the bars — fan out
+
+Split the pages into chunks of about 10 and give each chunk to its own agent with
+[references/agent-barmap.md](references/agent-barmap.md). Each writes `notes_<chunk>.json`. Then:
+
+```bash
+$PY $SK/build_barmap.py --pdf $W/part.pdf $W/bars.json $W/notes_*.json $W/barmap.json
+$PY $SK/overlay.py $W/part.pdf $W/bars.json $W/overlay $W/barmap.json   # now with bar numbers
+```
+Every "printed X, count says Y" line is a mistake somewhere before it: send that page back to its
+agent with the message, rebuild, and repeat until the report is clean and each movement's last bar
+matches the part. Don't place a single mark before the bar map is right.
+
+### 3. Collect the marks — fan out
+
+Follow the mode reference. In every mode the result is `marks.json`, made by agents (one per group
+of movements, each writing `marks_<x>.json`) that look at bar crops with numbered note heads:
+
+```bash
+$PY $SK/crop_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/crops "II:12-13"
+```
+
+### 4. Render
+
+```bash
+$PY $SK/marks_tool.py merge $W/marks.json $W/marks_*.json
+$PY $SK/marks_tool.py check $W/marks.json $W/barmap.json
+```
+
+```bash
+$PY $SK/render_marks.py $W/part.pdf $W/bars.json $W/barmap.json $W/marks.json $W/annotated.pdf --placed $W/placed.json
+```
+The renderer finds free space for each mark and reports anything it couldn't place.
+
+### 5. Review — the three lenses, then an independent judge
+
+This is the step that makes the result trustworthy. Run it before the player ever sees the part.
+Brief: [references/review.md](references/review.md).
+
+1. **Bar by bar** (one agent per ~40 bars or per movement): every mark in its bar crop of the
+   *rendered* part. Right bar, right note, legible, not touching printed ink, matches its `why`?
+2. **Vertical / cross-part** (one agent per movement):
+   - score mode: the same bar in every instrument of the score. A conductor often marks one staff
+     and means a whole section ("all winds accent"), or marks the instruments above and below and
+     forgets this one.
+   - notes mode: every note addressed to a group this instrument belongs to (Woodwinds, Winds,
+     Clarinets, "everyone" …) was considered, and notes for other instruments were not marked.
+3. **Global / whole-score** (one agent): instructions written once for everyone. These include
+   tempo words and metronome marks at the top of the system, "in 1" / "in 2", caesuras, repeats and
+   cuts, Da Capo routes, movement order, and "General." notes. Are they in the part, at the right
+   place, once?
+
+Then **one independent judge agent**, which wasn't any of the reviewers, reads every finding,
+checks it against the source and the crops, and decides `fix` / `dismiss`, giving a reason. It
+learns the player's taste from any answers they have already given (see "learning from the
+player"). Apply the fixes with `marks_tool.py apply $W/marks.json $W/decisions.json --log $W/review_log.json`,
+re-render, and re-run lens 1 on the bars that changed.
+Only judge decisions reach the player, never raw findings. **Don't hand the player a list of 100
+findings.**
+
+### 6. Hand over and take comments
+
+```bash
+$PY $SK/render_pages.py $W/annotated.pdf $W/part
+echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
+$PY <skill>/app/server.py $W 18770        # http://127.0.0.1:18770/?view=side-by-side
+```
+- If the player wants to check the marks against the source (recommended for a conductor's notes),
+  first put a box round every mark group, carrying the source's own words, plus a box for every
+  instruction that was deliberately not marked, with the reason:
+  ```bash
+  $PY $SK/review_boxes.py $W --who "<conductor's name>" --dropped $W/dropped_*.json
+  ```
+  The player steps through them with **Next to check ▶**, clicks **Resolved ✓** when a box is right,
+  or types what's wrong (the box turns orange, "to do").
+- Give the player the PDF path and the app link. In the app they drag a box over anything and type
+  a comment.
+- A commented box turns orange (**to do**). When asked to "address the comments", read
+  `$W/annotations.json`, open the area with `crop_bars.py`, and change `marks.json`.
+- Re-render the PDF and pages, set each comment's `status` to `fixed` and add a one-line `note`
+  saying what changed (the app polls and redraws).
+- The player clicks **Resolved** (archived) or **Not fixed yet** (back to to do).
+- Commit nothing from `W` to a public place.
+
+### Learning from the player
+
+When the player answers a few findings ("yes, accents on all of these", "no, I don't need the
+cue"), write the rule into `W/rules.md` in one line each. Pass `rules.md` to the judge and to every
+later agent. It is what makes the next 100 decisions match the first five.
+
+## Files
+
+| file | made by | what |
+|---|---|---|
+| `part.pdf` | normalize.py | the clean part, upright |
+| `bars.json` | detect_bars.py | staves and barlines as detected |
+| `notes_*.json` | bar-map agents | corrections and printed numbers per staff |
+| `barmap.json` | build_barmap.py | every bar's movement and number, corrected barlines |
+| `marks.json` | mark agents (+ judge) | every mark, with its source |
+| `annotated.pdf` | render_marks.py | the deliverable |
+| `placed.json` | render_marks.py | where each mark went (review app, reviewers) |
+| `annotations.json` | review app | the player's comments |
+| `rules.md` | you | the player's preferences, one per line |
