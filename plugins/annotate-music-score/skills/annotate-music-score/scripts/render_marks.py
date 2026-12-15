@@ -121,7 +121,14 @@ def anchor(G, b, m, hs=None):
             return hs[i][0], hs[i]
     start = b['x0'] + (5.5 * sp if b['first_in_staff'] else .8 * sp)
     if 'at' in m:
-        return start + m['at'] * (b['x1'] - .5 * sp - start), None
+        x = start + m['at'] * (b['x1'] - .5 * sp - start)
+        # a mark placed by position still belongs to the note under it: find that head, so the
+        # articulation rules (opposite the stem, right at the head) apply to it too
+        near = [h for h in hs if abs(h[0] - x) < .8 * sp]
+        if near:
+            h = min(near, key=lambda h: abs(h[0] - x))
+            return x, (x, h[1])
+        return x, head_at(G, b, x)
     if hs:
         return hs[0][0], hs[0]
     return start + sp, None
@@ -281,6 +288,26 @@ def find_slur(G, b, x, head, above):
                     break
                 run = 0
     return best
+
+
+def head_at(G, b, x):
+    """The note head in the column at x (for a mark placed by position where the head finder
+    missed the note): the most solid head-sized blob within half a space of x, or None."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    x0, x1 = int((x - .7 * sp) * Z), int((x + .7 * sp) * Z)
+    y0, y1 = int((top - 4 * sp) * Z), int((bot + 4 * sp) * Z)
+    sub = d[y0:y1, x0:x1].astype(np.float32)
+    if not sub.size:
+        return None
+    rows = np.arange(sub.shape[0]) / Z + y0 / Z
+    for i in range(5):  # staff lines aren't heads
+        sub[np.abs(rows - (top + i * (bot - top) / 4)) < .1 * sp] = 0
+    D = ndimage.uniform_filter(sub, size=(max(int(.75 * sp * Z), 1), max(int(1.0 * sp * Z), 1)))
+    yy, xx = np.unravel_index(np.argmax(D), D.shape)
+    if D[yy, xx] < .5:
+        return None
+    return ((x0 + xx) / Z, (y0 + yy) / Z)
 
 
 def find_printed(G, b, x, where, whole_bar=False, hs=None):

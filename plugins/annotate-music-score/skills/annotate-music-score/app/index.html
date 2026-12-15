@@ -68,28 +68,29 @@ setInterval(poll,4000);
 window.addEventListener('online',flush);window.addEventListener('pagehide',()=>{if(Object.keys(drafts).length)localSave()});
 (async()=>{try{try{const v=await(await fetch('/version')).json();IMG_VERSION=v.img;annVer=v.ann}catch{}const r=await fetch('/annotations');if(!r.ok)throw Error();rows=await r.json();drafts=JSON.parse(localStorage.getItem(storeKey)||'{}');Object.entries(drafts).forEach(([id,a])=>{if(a&&!a.resolved)rows[id]=a;else delete rows[id]});ready=true;const a=location.hash.match(/score-(\d+)/),b=location.hash.match(/part-(\d+)/);panes.score=new Pane('score',a?+a[1]:3);panes.part=new Pane('part',b?+b[1]:1);for(const p of Object.values(panes))p.go(p.page);await loadArchive();list();initHover();status();if(Object.keys(drafts).length)flush()}catch{$('status').textContent='Could not load saved comments. Reload to retry.'}})();
 // ---- Bar-linked hover pointer ----
-const BARS=__BARS__.map(([mvt,bar,sp,sb,pp,pb,rest,k])=>({mvt,bar,score:{page:sp,box:sb},part:{page:pp,box:pb},rest,k}));
+const BARS=__BARS__.map(([mvt,bar,sp,sb,pp,pb,rest,k])=>({mvt,bar,score:sp?{page:sp,box:sb}:null,part:pp?{page:pp,box:pb}:null,rest,k}));
 const MV=['','I','II','III','IV'];let follow=true,hoverRaf=0;
-function barAt(doc,page,x,y){let best=null,bd=1e9;for(const r of BARS){const s=r[doc];if(s.page!==page)continue;const [bx,by,bw,bh]=s.box;
+function barAt(doc,page,x,y){let best=null,bd=1e9;for(const r of BARS){const s=r[doc];if(!s||s.page!==page)continue;const [bx,by,bw,bh]=s.box;
  const dx=x<bx?bx-x:x>bx+bw?x-bx-bw:0,dy=y<by?by-y:y>by+bh?y-by-bh:0,d=dx*3+dy;if(d<bd){bd=d;best=r}}return bd<0.06?best:null}
 function hoverLayer(p){if(!p.hl){p.hl=document.createElement('div');p.hl.className='hoverlayer';p.sheet.append(p.hl)}return p.hl}
-function paint(p,r,fx,own){const L=hoverLayer(p);L.replaceChildren();if(!r)whereTag(p).textContent='';p.hoverTarget=r?{r,fx,own}:null;if(!r||!p.loaded||r[p.doc].page!==p.page)return;
+function paint(p,r,fx,own){const L=hoverLayer(p);L.replaceChildren();if(!r)whereTag(p).textContent='';p.hoverTarget=r?{r,fx,own}:null;if(!r||!p.loaded||!r[p.doc]||r[p.doc].page!==p.page)return;
  let [bx,by,bw,bh]=r[p.doc].box,f=fx;if(bh<.08){by-=bh*.3;bh*=1.6}if(p.doc==='part'&&r.rest>1){f=null}
  const box=document.createElement('div');box.className='hbox'+(own?' own':'');placement(box,[bx,by,bw,bh]);L.append(box);
  if(f!=null&&!own){const ln=document.createElement('div');ln.className='hline';placement(ln,[bx+bw*f,by,0,bh]);L.append(ln)}
  const label=(MV[r.mvt]?'Mvt '+MV[r.mvt]:r.mvt)+' · bar '+r.bar+(r.rest>1?' (rest '+(r.k+1)+'/'+r.rest+')':'');whereTag(p).textContent=label;
  const tag=document.createElement('div');tag.className='htag';tag.textContent=(r.rest>1?'':'')+'bar '+r.bar;tag.style.top=by*100+'%';L.append(tag)}
 function whereTag(p){if(!p.wt){p.wt=document.createElement('span');p.wt.className='hwhere';p.root.querySelector('.bar h2').after(p.wt)}return p.wt}
-function ensureVisible(p,r){const [bx,by,bw,bh]=r[p.doc].box,W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer;
+function ensureVisible(p,r){if(!r[p.doc])return;const [bx,by,bw,bh]=r[p.doc].box,W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer;
  const cx=(bx+bw/2)*W,cy=(by+bh/2)*H,l=v.scrollLeft,t=v.scrollTop;
  if(cy<t+40||cy>t+v.clientHeight-40||cx<l+20||cx>l+v.clientWidth-20)v.scrollTo({left:cx-v.clientWidth/2,top:cy-v.clientHeight/2,behavior:'smooth'})}
 function hoverFrom(p,e){if(selected||!$('editor').hidden)return;const other=panes[p.doc==='score'?'part':'score'];let [x,y]=p.coords(e),r=barAt(p.doc,p.page,x,y);
  if(!r){paint(p,null);paint(other,null);return}const [bx,,bw]=r[p.doc].box;let fx=Math.max(0,Math.min(1,(x-bx)/bw));
  if(p.doc==='part'&&r.rest>1){const k=Math.min(r.rest-1,Math.floor(fx*r.rest)),i=BARS.indexOf(r)-r.k+k;r=BARS[i]||r;fx=.5}paint(p,r,fx,true);
+ if(!r[other.doc]||!counts[other.doc]){paint(other,null);return}  // part only: the bar number under the mouse is enough
  if(follow&&other.page!==r[other.doc].page){other.go(r[other.doc].page);other.followTo=r}
  paint(other,r,fx,false);if(other.loaded&&other.page===r[other.doc].page)ensureVisible(other,r)}
-function pointTo(id){const a=rows[id];if(!a||!panes.score)return;const other=panes[a.doc==='score'?'part':'score'],[x,y,w,h]=a.box;
- let hits=BARS.filter(r=>{const s=r[a.doc];if(s.page!==a.page)return false;const [bx,by,bw,bh]=s.box;const ox=Math.min(x+w,bx+bw)-Math.max(x,bx),oy=Math.min(y+h,by+bh)-Math.max(y,by);return ox>bw*.25||ox>w*.5?oy>0:false});
+function pointTo(id){const a=rows[id];if(!a||!panes.score||!counts.score)return;const other=panes[a.doc==='score'?'part':'score'],[x,y,w,h]=a.box;
+ let hits=BARS.filter(r=>{const s=r[a.doc];if(!s||!r[other.doc]||s.page!==a.page)return false;const [bx,by,bw,bh]=s.box;const ox=Math.min(x+w,bx+bw)-Math.max(x,bx),oy=Math.min(y+h,by+bh)-Math.max(y,by);return ox>bw*.25||ox>w*.5?oy>0:false});
  if(a.doc==='part'){const seen=new Set();hits=hits.filter(r=>{const k=r.part.box.join();if(r.rest>1&&seen.has(k))return false;seen.add(k);return true})}
  if(!hits.length){const r=barAt(a.doc,a.page,x+w/2,y+h/2);if(r)hits=[r]}if(!hits.length)return;
  const pg=hits[0][other.doc].page;hits=hits.filter(r=>r[other.doc].page===pg);const r0=hits[0];

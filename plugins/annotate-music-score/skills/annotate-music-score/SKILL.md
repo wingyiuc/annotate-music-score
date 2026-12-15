@@ -139,10 +139,16 @@ findings.**
 ```bash
 $PY $SK/render_pages.py $W/annotated.pdf $W/part
 echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
+$PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W   # the bar pointer (every mode)
 # score mode: the marked score beside the part, with bars linked
 $PY $SK/render_pages.py $W/score.pdf $W/score
 $PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/score.pdf $W/score_bars.json $W/score_barmap.json $W
 ```
+**The bar pointer is essential; always set it up.** Wherever the mouse is, the app shows which
+bar it is on: "<movement> · bar <n>" beside the pane's title, a box round the bar and a tab at the
+page edge. Players and Claude both talk in bar numbers, so this is how a comment is placed and
+checked. It comes from `app_bars.json`; without that file there is no pointer.
+
 In score mode the app shows the conductor's score and the part **side by side, linked by a
 pointer** (the **Follow pointer** button, on by default). `app_bars.json` pairs every part bar
 with its score bar, matched by movement and number.
