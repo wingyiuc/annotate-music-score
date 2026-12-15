@@ -21,7 +21,7 @@
 | `id` | unique and stable (`n014`, `s12-3`); reviewers and comments refer to it |
 | `mvt`, `bar` | exactly as in `barmap.json` |
 | `kind` | see below |
-| `why` | the source, quoted. Required. |
+| `why` | the source's **exact words**, quoted verbatim (with where they come from, e.g. `notes: No. 4 m. 62. <exact sentence>`). Required. Your own reasoning goes in `comment`, never in `why`: the player sees `why` as the source. |
 | `note` | which note head in the bar, 1-based, as numbered in `crop_bars.py` images; `-1` = last |
 | `at` | instead of `note`: a fraction of the bar (0 = start, 1 = end) |
 | `place` | `above` / `below`, when the default is wrong. Not for staccato / tenuto / accent: those always go opposite the stem the renderer reads on the page. |

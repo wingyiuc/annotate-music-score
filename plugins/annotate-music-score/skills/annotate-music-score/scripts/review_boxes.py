@@ -2,7 +2,13 @@
 each annotation against what the conductor actually wrote. The marks have already been made by
 an agent and reviewed by others, so each box starts at level 2, "fixed — please check & resolve".
 
-usage: review_boxes.py WORKDIR [--who "the conductor's name"] [--dropped dropped_a.json ...]
+usage: review_boxes.py WORKDIR [--who "the conductor's name"] [--items items_a.json ...] [--dropped dropped_a.json ...]
+
+Each box shows the source's own words, verbatim, and nothing else to read:
+    Conductor — II m. 12
+    “Short and light, every note. …”
+    Marked: staccato ×8 (bar 12)
+--items: the split source (items*.json, each {"mvt", "bars", "to", "text"}) the quotes come from.
 
 Reads WORKDIR/part.pdf, bars.json, barmap.json, marks.json, placed.json, pagesize.json and writes
 "fixed" boxes into WORKDIR/annotations.json for the review app:
@@ -26,11 +32,21 @@ from geom import Geometry  # noqa: E402
 
 args = sys.argv[1:]
 W = args.pop(0)
-who, dropped = 'Source', []
+who = 'Source'
 if '--who' in args:
     i = args.index('--who'); who = args[i + 1]; del args[i:i + 2]
-if '--dropped' in args:
-    i = args.index('--dropped'); dropped = args[i + 1:]; del args[i:]
+lists = {'--items': [], '--dropped': []}
+cur_flag = None
+for a in args:
+    if a in lists:
+        cur_flag = a
+    elif cur_flag:
+        lists[cur_flag].append(a)
+dropped = lists['--dropped']
+source_items = []
+for f in lists['--items']:
+    d = json.load(open(f))
+    source_items += [it for it in (d if isinstance(d, list) else d.get('items', [])) if it.get('text')]
 J = lambda n: json.load(open(os.path.join(W, n)))
 G = Geometry(os.path.join(W, 'part.pdf'), os.path.join(W, 'bars.json'), os.path.join(W, 'barmap.json'))
 marks = {m['id']: m for m in J('marks.json')['marks']}
@@ -58,6 +74,55 @@ def describe(ms):
 
 PREFIX = re.compile(r'^notes:?\s*')
 clean = lambda t: PREFIX.sub('', t)
+squash = lambda t: re.sub(r'\s+', ' ', t or '').strip()
+
+
+def where_of(it):
+    bars = ', '.join(map(str, it.get('bars') or []))
+    to = [t for t in (it.get('to') or []) if t != 'everyone']
+    return f"{it.get('mvt', '')}{' m. ' + bars if bars else ''}{' [' + ', '.join(to) + ']' if to else ''}".strip()
+
+
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def source_of(why, mark=None):
+    """The source instruction a mark came from, so the box can quote it verbatim: an exact match of
+    its opening words, else (agents sometimes shorten a quote) the instruction of the same movement
+    whose words the mark's note shares most."""
+    w = squash(why)
+    best = None
+    for it in source_items:
+        t = squash(it['text'])
+        if t and t[:60] in w and (best is None or len(t) > len(squash(best['text']))):
+            best = it
+    if best or not mark:
+        return best
+    ww = set(WORD.findall(w.lower()))
+    scored = []
+    for it in source_items:
+        if str(it.get('mvt')) != str(mark.get('mvt')):
+            continue
+        tw = set(WORD.findall(it['text'].lower()))
+        if not tw:
+            continue
+        sc = len(ww & tw) / len(tw) + (.2 if int(mark.get('bar', -1)) in [int(b) for b in (it.get('bars') or []) if str(b).isdigit()] else 0)
+        scored.append((sc, it))
+    if scored:
+        sc, it = max(scored, key=lambda t: t[0])
+        if sc >= .45:
+            return it
+    return None
+
+
+def quote(why, mark=None):
+    it = source_of(why, mark)
+    if it:
+        text = re.sub(r'^(m\.\s*[0-9,\s\-f]+)(\[[^\]]*\])?[.:]?\s*', '', squash(it['text']))  # a bar reference copied into the quote
+        return f"{who} — {where_of(it)}\n“{text}”"
+    if why.lower().startswith('player'):
+        return f"Your request\n“{squash(why.split(':', 1)[-1])}”"
+    return f"{who}\n“{squash(clean(why)).split(' -- ')[0]}”"
 
 groups = {}
 for p in J('placed.json'):
@@ -78,7 +143,7 @@ for (why, page, staff), items in groups.items():
     where = f"{ms[0]['mvt']} bar{'s' if len(bars) > 1 else ''} {', '.join(map(str, bars))}"
     aid = str(uuid.uuid5(NS, f'{why}|{page}|{staff}'))
     boxes[aid] = dict(doc='part', page=page, box=norm(page, r), status='fixed', comment='',
-                      note=f"{who}: {clean(why)}\nMarked ({where}): {describe(ms)}. Ids: {', '.join(m['id'] for m in ms)}")
+                      note=f"{quote(why, ms[0])}\nMarked: {describe(ms)} (bar{'s' if len(bars) > 1 else ''} {', '.join(map(str, bars))})")
 
 for path in dropped:
     d = json.load(open(path))
@@ -90,8 +155,7 @@ for path in dropped:
         r = fitz.Rect(G.to_page(b['page'], b['x0'], b['top'] - 3 * b['sp']), G.to_page(b['page'], b['x1'], b['bot'] + 3 * b['sp']))
         aid = str(uuid.uuid5(NS, f"dropped|{it.get('id') or it.get('item')}|{path}"))
         boxes[aid] = dict(doc='part', page=b['page'], box=norm(b['page'], r, 0), status='fixed', comment='',
-                          note=f"NOT MARKED — {it.get('reason', '')}\n{who}: {it.get('mvt')} m. {', '.join(map(str, bars))}"
-                               f"{' [' + ', '.join(it['to']) + ']' if it.get('to') else ''}: {it.get('text', '')}")
+                          note=f"Not marked: {squash(it.get('reason', ''))}\n{who} — {where_of(it)}\n“{squash(it.get('text', ''))}”")
 
 path = os.path.join(W, 'annotations.json')
 ids_path = os.path.join(W, 'review_boxes_ids.json')  # which boxes this script made (the app allows no extra keys)
@@ -106,5 +170,5 @@ for k, v in boxes.items():
         keep[k] = v
 keep = dict(sorted(keep.items(), key=lambda kv: (kv[1]['doc'] != 'part', kv[1]['page'], round(kv[1]['box'][1], 2), kv[1]['box'][0])))  # the app lists them in this order
 json.dump(keep, open(path, 'w'), indent=2, ensure_ascii=False)
-print(f"{sum(1 for v in boxes.values() if not v['note'].startswith('NOT'))} boxes round marks, "
-      f"{sum(1 for v in boxes.values() if v['note'].startswith('NOT'))} for unmarked instructions -> {path}")
+print(f"{sum(1 for v in boxes.values() if not v['note'].startswith('Not marked'))} boxes round marks, "
+      f"{sum(1 for v in boxes.values() if v['note'].startswith('Not marked'))} for unmarked instructions -> {path}")

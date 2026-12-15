@@ -25,7 +25,8 @@ Three ways in (they can be combined):
 - Never change the original PDF. Work on a normalised copy; every render starts from it.
 - All marks live in one `marks.json` (spec: [references/marks.md](references/marks.md)). To change a
   mark, edit `marks.json` and re-render; never hand-edit the output PDF.
-- Every mark carries `why`: the exact source it came from (the note's words, or "score p12, red >
+- Every mark carries `why`: the exact source words it came from, verbatim (the review boxes quote them
+  to the player; the agent's reasoning goes in `comment`) (the note's words, or "score p12, red >
   over Cl. 2"). Reviewers and the player see it on hover.
 - **Every agent that plans, places, reviews or judges marks reads
   [references/music-basics.md](references/music-basics.md) first.** It holds the notation rules the
@@ -141,7 +142,7 @@ back**: it goes back to level 1. An archived box can be reopened from the archiv
   so each one is already level 2. Put a box round every mark group, carrying the source's own words,
   plus one for every instruction that was deliberately not marked, with the reason:
   ```bash
-  $PY $SK/review_boxes.py $W --who "<conductor's name>" --dropped $W/dropped_*.json
+  $PY $SK/review_boxes.py $W --who "<conductor's name>" --items $W/items*.json --dropped $W/dropped_*.json
   ```
 - Give the player the PDF path and the app link. They can also drag a box over anything and type
   a comment, which makes a new level-1 finding.
