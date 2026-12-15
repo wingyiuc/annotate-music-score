@@ -17,7 +17,8 @@ clear of the printed ink. Before you see anything, a fan-out of reviewer agents 
    for everyone.
 
 An independent judge agent then decides each finding, so you get a clean part, not a list of 100
-questions. A local review app shows every mark with the source's own words: you resolve what's right,
+questions. With a marked score, the review app puts the score and your part side by side, linked by a pointer:
+hover a bar in one and the other jumps to the same bar. A local review app shows every mark with the source's own words: you resolve what's right,
 or send back what's wrong. Findings go from **to do** (fix needed) to **fixed** (please check)
 to **resolved & archived**.
 

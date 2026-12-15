@@ -15,8 +15,14 @@ P, S = Geometry(pp, pb, pm), Geometry(sp_, sb, sm)
 
 
 def box(G, g):
+    """The bar as a page fraction. In a score the box spans the whole system (every instrument)."""
     page = G.d[g['page'] - 1].rect
-    a, b = G.to_page(g['page'], g['x0'], g['top'] - 2.5 * g['sp']), G.to_page(g['page'], g['x1'], g['bot'] + 2.5 * g['sp'])
+    top, bot = g['top'], g['bot']
+    st = G.pages[g['page']]['staves']
+    if 'system' in st[g['staff']]:
+        mem = [t for t in st if t.get('system') == st[g['staff']]['system']]
+        top, bot = mem[0]['top'], mem[-1]['bot']
+    a, b = G.to_page(g['page'], g['x0'], top - 2.5 * g['sp']), G.to_page(g['page'], g['x1'], bot + 2.5 * g['sp'])
     return [round(a.x / page.width, 5), round(a.y / page.height, 5), round((b.x - a.x) / page.width, 5), round((b.y - a.y) / page.height, 5)]
 
 

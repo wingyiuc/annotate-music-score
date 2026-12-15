@@ -74,7 +74,7 @@ function barAt(doc,page,x,y){let best=null,bd=1e9;for(const r of BARS){const s=r
  const dx=x<bx?bx-x:x>bx+bw?x-bx-bw:0,dy=y<by?by-y:y>by+bh?y-by-bh:0,d=dx*3+dy;if(d<bd){bd=d;best=r}}return bd<0.06?best:null}
 function hoverLayer(p){if(!p.hl){p.hl=document.createElement('div');p.hl.className='hoverlayer';p.sheet.append(p.hl)}return p.hl}
 function paint(p,r,fx,own){const L=hoverLayer(p);L.replaceChildren();if(!r)whereTag(p).textContent='';p.hoverTarget=r?{r,fx,own}:null;if(!r||!p.loaded||r[p.doc].page!==p.page)return;
- let [bx,by,bw,bh]=r[p.doc].box,f=fx;by-=bh*.3;bh*=1.6;if(p.doc==='part'&&r.rest>1){f=null}
+ let [bx,by,bw,bh]=r[p.doc].box,f=fx;if(bh<.08){by-=bh*.3;bh*=1.6}if(p.doc==='part'&&r.rest>1){f=null}
  const box=document.createElement('div');box.className='hbox'+(own?' own':'');placement(box,[bx,by,bw,bh]);L.append(box);
  if(f!=null&&!own){const ln=document.createElement('div');ln.className='hline';placement(ln,[bx+bw*f,by,0,bh]);L.append(ln)}
  const label=(MV[r.mvt]?'Mvt '+MV[r.mvt]:r.mvt)+' · bar '+r.bar+(r.rest>1?' (rest '+(r.k+1)+'/'+r.rest+')':'');whereTag(p).textContent=label;
@@ -94,7 +94,7 @@ function pointTo(id){const a=rows[id];if(!a||!panes.score)return;const other=pan
  if(!hits.length){const r=barAt(a.doc,a.page,x+w/2,y+h/2);if(r)hits=[r]}if(!hits.length)return;
  const pg=hits[0][other.doc].page;hits=hits.filter(r=>r[other.doc].page===pg);const r0=hits[0];
  if(other.page!==pg){other.go(pg);other.followTo=r0}
- const draw=()=>{paint(other,r0,null,false);const L=hoverLayer(other);for(const r of hits.slice(1)){const [bx,by,bw,bh]=r[other.doc].box;const d=document.createElement('div');d.className='hbox';placement(d,[bx,by-bh*.3,bw,bh*1.6]);L.append(d)}
+ const draw=()=>{paint(other,r0,null,false);const L=hoverLayer(other);for(const r of hits.slice(1)){const [bx,by,bw,bh]=r[other.doc].box;const d=document.createElement('div');d.className='hbox';placement(d,bh<.08?[bx,by-bh*.3,bw,bh*1.6]:[bx,by,bw,bh]);L.append(d)}
   if(hits.length>1){const l=hits[hits.length-1];whereTag(other).textContent=(MV[r0.mvt]?'Mvt '+MV[r0.mvt]:r0.mvt)+' · bars '+r0.bar+'–'+l.bar;L.querySelector('.htag').textContent='bars '+r0.bar+'–'+l.bar}};
  other.pointDraw=draw;if(other.loaded&&other.page===pg){draw();ensureVisible(other,r0)}}
 function initHover(){for(const p of Object.values(panes)){

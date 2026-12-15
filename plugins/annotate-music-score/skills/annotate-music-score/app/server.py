@@ -8,8 +8,10 @@ WORKDIR holds:
   score/p-1.jpg ...        optional: the marked score; without it the score side is hidden
   app.json                 optional: {"title": "Symphony No. 2 · Horn 3", "part": "Horn 3",
                                       "score": "Conductor"}
-  app_bars.json            optional, score mode: score bar <-> part bar boxes, for 'Follow pointer'
-                           (app_bars.py)
+  app_bars.json            optional, score mode: score bar <-> part bar boxes (app_bars.py). With it,
+                           the score and part are linked by a pointer: hover a bar in one pane and
+                           the other turns to it and boxes the same bar; clicking a comment points
+                           at its bars in the other pane ('Follow pointer' toggles the page turning)
   annotations.json         comments / review boxes (review_boxes.py writes the first ones)
   annotations-archive.json resolved ones
 Two levels, then the archive:

@@ -142,6 +142,17 @@ echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' 
 # score mode: the marked score beside the part, with bars linked
 $PY $SK/render_pages.py $W/score.pdf $W/score
 $PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/score.pdf $W/score_bars.json $W/score_barmap.json $W
+```
+In score mode the app shows the conductor's score and the part **side by side, linked by a
+pointer** (the **Follow pointer** button, on by default). `app_bars.json` pairs every part bar
+with its score bar, matched by movement and number.
+- Hover a bar in either pane: the other pane turns to that bar's page and boxes the same bar, with a
+  red line at the same point in the bar. On the score the box spans the whole system. Both panes
+  show "<movement> · bar <n>".
+- Click a comment box: the other pane points at the bar or bars it covers.
+- Inside a multi-bar rest in the part, the pointer steps through its bars.
+Check it once after setting up: hover a bar on each side.
+```bash
 $PY <skill>/app/server.py $W 18770        # http://127.0.0.1:18770/?view=side-by-side
 ```
 Every comment box is at one of two levels, then archived:
