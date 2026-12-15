@@ -5,6 +5,9 @@ and engraving rules (see Elaine Gould, *Behind Bars*, for the full treatment) an
 orchestral players. When a rule here and a mark disagree, the rule wins unless the player said
 otherwise in `rules.md`.
 
+For the measured sizes and positions of each mark, and the corrections players make, see
+[marking-patterns.md](marking-patterns.md).
+
 ## Reading the page
 
 - **Staff**: five lines; the spaces count as positions too. The **middle line** is the third.

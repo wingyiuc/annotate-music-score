@@ -92,6 +92,11 @@ class Geometry:
         """'up' / 'down' / None for the note at `head`. See stem_info."""
         return self.stem_info(b, head)[0]
 
+    def stem_tip(self, b, head):
+        """(x, y) of the free end of the note's stem (where a flag goes), or None."""
+        sd, hh = self.stem_info(b, head)
+        return self._tip if sd else None
+
     def stem_info(self, b, head):
         """Which way the note's stem points, and where its head really is, read the way a musician
         reads it: find the stem (the long thin vertical line at the note) and look at its two ends -
@@ -135,7 +140,9 @@ class Geometry:
         if max(low, high) < .3 or abs(low - high) < .1:
             return None, head
         if low > high:
+            self._tip = (cx, ya)
             return 'up', (cx - .6 * sp, yb - .2 * sp)
+        self._tip = (cx, yb)
         return 'down', (cx + .6 * sp, ya + .2 * sp)
 
     def heads(self, b, need_stem=True):

@@ -30,7 +30,10 @@ Three ways in (they can be combined):
 - **Every agent that plans, places, reviews or judges marks reads
   [references/music-basics.md](references/music-basics.md) first.** It holds the notation rules the
   marks must follow (articulations opposite the stem, slur vs tie, cue notes, repeats, transposition …).
-  Put it in every agent's brief.
+  Put it in every agent's brief, together with
+  [references/marking-patterns.md](references/marking-patterns.md): how a conductor actually marks a
+  part (which signs, their sizes and positions, measured on 1,356 real marks), and the corrections a
+  player made. Use a sign, not words, wherever one exists (e.g. `shorten` for "clip it").
 - Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
   act, and only what changes what they play or watch for. See
   [references/conventions.md](references/conventions.md).

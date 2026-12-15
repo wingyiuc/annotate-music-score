@@ -36,6 +36,7 @@
 | `breath` | | a comma after the note, above the staff |
 | `caesura` | (`at`/`note` optional; default end of bar) | // through the top of the staff |
 | `cut` | | a slash through the slur at the note: "break the slur here" |
+| `shorten` | `value`: `eighth` (default) / `16th` | a flag on the note's stem and a rest after it, so a quarter becomes eighth + eighth rest. This is a conductor's usual way to write "clip", "short", "8th + 8th rest". Use it instead of words. |
 | `dynamic` | `text`: `pp`, `mf`, `sfz` … | handwritten, leaning right, below the staff |
 | `text` | `text`, `box: true` | words, above the staff unless `place: below` |
 | `hairpin` | `dir`: `cresc`/`dim`, `to: {bar, note or at}` | ruled lines, below the staff |

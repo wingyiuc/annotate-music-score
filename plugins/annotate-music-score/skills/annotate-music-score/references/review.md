@@ -1,6 +1,7 @@
 # Review: three lenses and a judge
 
-Run after the first render, before the player sees anything. Every reviewer (and the judge) reads [music-basics.md](music-basics.md) first, and gets:
+Run after the first render, before the player sees anything. Every reviewer (and the judge) reads [music-basics.md](music-basics.md) and
+[marking-patterns.md](marking-patterns.md) first, and gets:
 `marks.json`, `placed.json`, `rules.md`, [conventions.md](conventions.md), and the source material
 (the notes / `items.json` and `dropped.json`, or the score crops). Reviewers **don't edit** anything;
 they write findings.

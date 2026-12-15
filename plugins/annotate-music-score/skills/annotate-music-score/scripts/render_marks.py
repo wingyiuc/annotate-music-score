@@ -26,6 +26,8 @@ Kinds:
   circle   {"target": "dynamic" | "above" | "fermata" | "note"}   ring a printed sign (found in the scan)
   cross    {"target": "fermata" | "above" | "dynamic" | "note"}   strike a printed sign out
   cut      a short slash through a slur, at a note ("break the slur here")
+  shorten  {"value": "eighth" | "16th"}  a flag on the note's stem and a rest after it (a quarter
+           becomes eighth + eighth rest): the conductor's "clip it", "short", "8th + rest"
   glasses  the players' "watch the conductor" sign
 Every placed mark avoids the printed ink and the marks already placed; where it ended up is written to
 --placed (page rectangles), for the review app and the reviewers.
@@ -121,6 +123,41 @@ def anchor(G, b, m, hs=None):
     if hs:
         return hs[0][0], hs[0]
     return start + sp, None
+
+
+def ideal_y(G, b, head, side, kind, half):
+    """Where an articulation's centre goes (side -1 = above, +1 = below), the way engravers and the
+    player's approved parts do it: from the note's outer ink edge on that side, a dot or tenuto sits
+    0.45 space further out and, inside the staff, in the nearest space (never on a line); an accent
+    sits 0.5 space out and outside the staff."""
+    sp, top, bot = b['sp'], b['top'], b['bot']
+    d = G.dark(b['page'])
+    lines = [top + i * (bot - top) / 4 for i in range(5)]
+    hx, hy = head
+    X, nw = int(hx * Z), int(.6 * sp * Z)
+    yy = edge = int(hy * Z); gap = 0
+    while 0 < yy < d.shape[0] - 1 and abs(yy - hy * Z) < 1.2 * sp * Z:  # the head's own edge, not the next note
+        yy += side
+        if any(abs(yy / Z - l) < .2 * sp for l in lines):
+            continue
+        if d[yy, max(X - nw, 0):X + nw].any():
+            edge, gap = yy, 0
+        else:
+            gap += 1
+            if gap > .2 * sp * Z:
+                break
+    edge = edge / Z
+    if kind in ('staccato', 'tenuto'):
+        ty = edge + side * (.45 * sp + half)
+        if top - .3 * sp < ty < bot + .3 * sp:
+            spaces = [top + (i + .5) * (bot - top) / 4 for i in range(4)]
+            ok = [s_ for s_ in spaces if (s_ - edge) * side > half + .08 * sp]
+            ty = min(ok, key=lambda s_: abs(s_ - ty)) if ok else (top - .6 * sp if side < 0 else bot + .6 * sp)
+        return ty
+    ty = edge + side * (.5 * sp + half)
+    if top - .5 * sp < ty < bot + .5 * sp:
+        ty = top - .5 * sp - half if side < 0 else bot + .5 * sp + half
+    return ty
 
 
 def find_slur(G, b, x, head, above):
@@ -230,36 +267,42 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 above = sd == 'down'
             else:
                 above = m.get('place', 'above' if (head is None or head[1] <= mid or k in ('fermata', 'breath', 'accent', 'marcato')) else 'below') == 'above'
-            w, h = {'staccato': (.55, .55), 'tenuto': (1.4, .35), 'accent': (2.0, 1.1), 'marcato': (1.1, 1.3),
-                    'fermata': (2.0, 1.1), 'breath': (.75, 1.4), 'cut': (.6, 1.6)}[k]
+            # sizes in staff spaces, measured from a conductor's marks the player approved (references/marking-patterns.md)
+            w, h = {'staccato': (.5, .5), 'tenuto': (1.34, .3), 'accent': (1.24, .66), 'marcato': (1.0, 1.2),
+                    'fermata': (2.0, 1.1), 'breath': (1.0, 1.66), 'cut': (.6, 1.6)}[k]
             w, h = w * sp, h * sp
             if k == 'breath':  # just after the note, above the staff
                 nxt = [q for q in hs if q[0] > x + 1.2 * sp]  # the next real note (detection can double a head)
-                cx = (x + nxt[0][0]) / 2 if nxt else min(x + 1.6 * sp, (x + b['x1']) / 2)
-                r = fitz.Rect(cx - w / 2, top - 1.0 * sp - h, cx + w / 2, top - 1.0 * sp)
-                r = L.search(pno, r, -.3 * sp, 4 * sp)
+                # ~60% of the way from its note to the next one, its foot ~0.6 space above the top line
+                cx = x + .6 * (nxt[0][0] - x) if nxt else min(x + 1.6 * sp, (x + b['x1']) / 2)
+                r = fitz.Rect(cx - w / 2, top - .6 * sp - h, cx + w / 2, top - .6 * sp)
+                r = L.search(pno, r, -.3 * sp, 3 * sp)
             elif k == 'cut':  # through the slur at the note: find the curve in the column beside the head
                 yc = find_slur(G, b, x, head, above)
                 if yc is None:
                     yc = top - 2.2 * sp if above else bot + 2.2 * sp
                 r = fitz.Rect(x - w / 2, yc - h / 2, x + w / 2, yc + h / 2)
             else:
-                hy = head[1] if head is not None else (top if above else bot)
-                gap = .9 * sp
-                y = hy - gap - h if above else hy + gap
-                if k in ('fermata', 'accent', 'marcato'):  # outside the staff
-                    y = min(y, top - .7 * sp - h) if above else max(y, bot + .7 * sp)
-                r = fitz.Rect(x - w / 2, y, x + w / 2, y + h)
+                side = -1 if above else 1
+                if head is not None and k in ('staccato', 'tenuto', 'accent'):
+                    ty = ideal_y(G, b, head, side, k, h / 2)
+                    r = fitz.Rect(x - w / 2, ty - h / 2, x + w / 2, ty + h / 2)
+                else:
+                    hy = head[1] if head is not None else (top if above else bot)
+                    y = hy - .9 * sp - h if above else hy + .9 * sp
+                    if k in ('fermata', 'accent', 'marcato'):  # outside the staff
+                        y = min(y, top - .7 * sp - h) if above else max(y, bot + .7 * sp)
+                    r = fitz.Rect(x - w / 2, y, x + w / 2, y + h)
                 if k in ('staccato', 'tenuto', 'accent'):
                     # an articulation belongs right at its note head: it may move a little to clear
                     # print, but never past a dynamic or other text - those sit further out.
-                    r = L.near(pno, r, -.2 * sp if above else .2 * sp, 1.0 * sp, tol=.04)
+                    r = L.near(pno, r, (.2 if k == 'accent' else .25) * sp * side, 1.0 * sp, tol=.04)
                 else:
                     r = L.search(pno, r, -.25 * sp if above else .25 * sp, 4 * sp, tol=.04)
             c = ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
             C = tp(c)
             if k == 'staccato':
-                P.blob(C, .32 * sp, .27 * sp, rng)
+                P.blob(C, .27 * sp, .24 * sp, rng)
             elif k == 'tenuto':
                 pts = [(c[0] - w / 2, c[1]), (c[0], c[1] + rng.uniform(-.1, .05)), (c[0] + w / 2, c[1])]
                 P.stroke([tp(q) for q in rot(pts, c, rng.uniform(-.1, .06))], .28 * sp, rng, 'flat', .03)
@@ -268,7 +311,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 arms = [[(r.x0, r.y0), apex], [apex, (r.x0, r.y1)]]
                 a2 = rng.uniform(-.12, .12)
                 for arm in arms:
-                    P.stroke([tp(q) for q in rot(arm, apex, a2)], .3 * sp, rng, 'taper', .03)
+                    P.stroke([tp(q) for q in rot(arm, apex, a2)], .24 * sp, rng, 'taper', .03)
             elif k == 'marcato':
                 tipy = r.y0 if above else r.y1
                 basey = r.y1 if above else r.y0
@@ -284,6 +327,31 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             elif k == 'cut':
                 P.stroke([tp((r.x0, r.y1)), tp((r.x1, r.y0))], .3 * sp, rng, 'taper', .02)
             box = r
+        elif k == 'shorten':
+            # a conductor's way to shorten a note in the part: a flag on its stem and a rest after it
+            # (quarter -> eighth + eighth rest). "value": "eighth" (default) or "16th" (two flags).
+            if head is None:
+                problems.append(f"{m.get('id')}: no note to shorten at {m['mvt']} bar {m['bar']}"); continue
+            sd, hh = G.stem_info(b, head)
+            tip = G._tip if sd else None
+            n_flags = 2 if str(m.get('value', 'eighth')).startswith('16') else 1
+            if tip:
+                sgn = 1 if sd == 'up' else -1  # flags hang down from an up-stem, curl up from a down-stem
+                for f in range(n_flags):
+                    ty = tip[1] + sgn * f * .8 * sp
+                    q = bez((tip[0], ty), (tip[0] + .25 * sp, ty + sgn * .9 * sp), (tip[0] + 1.25 * sp, ty + sgn * 1.1 * sp), (tip[0] + .85 * sp, ty + sgn * 2.3 * sp), 16)
+                    P.stroke([tp(p) for p in q], .3 * sp, rng, 'taper', .05)
+            else:
+                problems.append(f"{m.get('id')}: {m['mvt']} bar {m['bar']}: no stem found for the flag, rest drawn only")
+            nxt = [q for q in hs if q[0] > head[0] + 1.2 * sp]
+            rx = head[0] + max(1.6 * sp, min(2.2 * sp, .5 * ((nxt[0][0] if nxt else b['x1']) - head[0])))
+            my = (top + bot) / 2
+            for f in range(n_flags):  # an eighth rest: a ball and a slanted stem (a 16th rest has two balls)
+                by_ = my - .5 * sp + f * .9 * sp
+                P.blob(tp((rx - .3 * sp, by_)), .24 * sp, .22 * sp, rng)
+                P.stroke([tp(p) for p in bez((rx - .3 * sp, by_ + .1 * sp), (rx - .05 * sp, by_ + .25 * sp), (rx + .25 * sp, by_ + .05 * sp), (rx + .35 * sp, by_ - .15 * sp), 6)], .18 * sp, rng, 'taper', .02)
+            P.stroke([tp((rx + .35 * sp, my - .65 * sp)), tp((rx - .15 * sp, my + (1.1 + .9 * (n_flags - 1)) * sp))], .2 * sp, rng, 'taper', .02)
+            box = fitz.Rect(min(head[0], rx - .6 * sp), top - .5 * sp, rx + .6 * sp, bot + .5 * sp)
         elif k == 'caesura':
             xr = b['x1'] - .9 * sp if 'note' not in m and 'at' not in m else x + 1.2 * sp
             for off in (-1.6, 0):
