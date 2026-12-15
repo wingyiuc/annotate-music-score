@@ -283,7 +283,7 @@ def find_slur(G, b, x, head, above):
     return best
 
 
-def find_printed(G, b, x, where, whole_bar=False):
+def find_printed(G, b, x, where, whole_bar=False, hs=None):
     """Bounding box (deskewed frame) of the printed sign nearest x, below or above the staff.
     where: dynamic/below, above, or fermata (an arc with a dot, above the staff, anywhere in the bar)."""
     sp, top, bot = b['sp'], b['top'], b['bot']
@@ -309,6 +309,8 @@ def find_printed(G, b, x, where, whole_bar=False):
         r = fitz.Rect(x0 + sl[1].start / Z, y0 + sl[0].start / Z, x0 + sl[1].stop / Z, y0 + sl[0].stop / Z)
         if r.width < .6 * sp or r.height < .6 * sp or r.width > 12 * sp:
             continue
+        if hs and any(r.x0 - .2 * sp <= hx <= r.x1 + .2 * sp and r.y0 - .2 * sp <= hy <= r.y1 + .2 * sp for hx, hy in hs):
+            continue  # a note (low notes and ledger lines sit where dynamics do): not the sign wanted
         if shape == 'fermata' and not (1.5 * sp <= r.width <= 4 * sp and .7 * sp <= r.height <= 2.6 * sp and 1.1 <= r.width / r.height <= 4):
             continue
         dist = math.hypot((r.x0 + r.x1) / 2 - x, ((r.y0 + r.y1) / 2 - want_y) * 1.5)
@@ -355,6 +357,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             sd = None
             if head is not None and k in ('staccato', 'tenuto', 'accent'):
                 sd, head = G.stem_info(b, head)  # also corrects a "head" that was really the flag / beam end
+                x = head[0]  # and the mark follows the corrected head
             if head is not None and k in ('staccato', 'tenuto', 'accent') and not sd:
                 problems.append(f"{m.get('id')}: {k} at {m['mvt']} bar {m['bar']} - stem direction unclear "
                                 "(whole note or unreadable); side guessed from height, check it by eye")
@@ -565,7 +568,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             if tgt == 'note' and head is not None:
                 r = fitz.Rect(head[0] - .9 * sp, head[1] - .8 * sp, head[0] + .9 * sp, head[1] + .8 * sp)
             else:
-                r = find_printed(G, b, x, tgt, whole_bar='note' not in m and 'at' not in m)
+                r = find_printed(G, b, x, tgt, whole_bar='note' not in m and 'at' not in m, hs=hs)
             if r is None:
                 problems.append(f"{m.get('id')}: no printed sign found to {k} near {m['mvt']} bar {m['bar']}"); continue
             if k == 'circle':
