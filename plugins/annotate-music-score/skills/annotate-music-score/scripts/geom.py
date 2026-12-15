@@ -88,6 +88,56 @@ class Geometry:
             self._dark[pno] = g
         return self._dark[pno]
 
+    def stem(self, b, head):
+        """'up' / 'down' / None for the note at `head`. See stem_info."""
+        return self.stem_info(b, head)[0]
+
+    def stem_info(self, b, head):
+        """Which way the note's stem points, and where its head really is, read the way a musician
+        reads it: find the stem (the long thin vertical line at the note) and look at its two ends -
+        the end with the round, filled head is the note; the other end is the beam or flag.
+        Head at the bottom -> stem up; head at the top -> stem down.
+        Returns (direction, (x, y) of the head), or (None, head) for a whole note / unclear.
+        Never guess the direction from the note's height: beams decide it, so a low note can have
+        its stem down and a high one up, and a flag or beam can be mistaken for the head."""
+        d, k, sp = self.dark(b['page']), Z, b['sp']
+        X, Y = head
+        best = None
+        for c in range(int((X - 1.3 * sp) * k), int((X + 1.3 * sp) * k) + 1):
+            if not 0 <= c < d.shape[1]:
+                continue
+            y0, y1 = max(int((Y - 6 * sp) * k), 0), min(int((Y + 6 * sp) * k), d.shape[0] - 1)
+            col = d[y0:y1, c]
+            runs, start, gap = [], None, 0
+            for i, v in enumerate(col):  # contiguous dark runs, bridging one-pixel scan gaps
+                if v:
+                    start = i if start is None else start; gap = 0
+                elif start is not None:
+                    gap += 1
+                    if gap > 1:
+                        runs.append((start, i - gap)); start, gap = None, 0
+            if start is not None:
+                runs.append((start, len(col) - 1))
+            for a, z in runs:
+                ya, yb = (y0 + a) / k, (y0 + z) / k
+                if yb - ya >= 2.5 * sp and ya - sp <= Y <= yb + sp and (best is None or yb - ya > best[1] - best[0]):
+                    best = (ya, yb, c / k)
+        if best is None:
+            return None, head
+        ya, yb, cx = best
+
+        def mass(x0, x1, yt, ybm):
+            a = d[max(int(yt * k), 0):int(ybm * k), max(int(x0 * k), 0):int(x1 * k)]
+            return float(a.mean()) if a.size else 0.0
+        # an up-stem has its head at the bottom, to the LEFT of the stem; a down-stem at the top, to the RIGHT
+        low = mass(cx - 1.3 * sp, cx - .15 * sp, yb - .8 * sp, yb + .4 * sp)
+        high = mass(cx + .15 * sp, cx + 1.3 * sp, ya - .4 * sp, ya + .8 * sp)
+        if max(low, high) < .3 or abs(low - high) < .1:
+            return None, head
+        if low > high:
+            return 'up', (cx - .6 * sp, yb - .2 * sp)
+        return 'down', (cx + .6 * sp, ya + .2 * sp)
+
     def heads(self, b, need_stem=True):
         """Filled or open note heads in a bar, left to right, as (x, y) in the deskewed frame."""
         dark, k = self.dark(b['page']), Z

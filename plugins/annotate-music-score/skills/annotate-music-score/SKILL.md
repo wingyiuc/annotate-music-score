@@ -27,6 +27,10 @@ Three ways in (they can be combined):
   mark, edit `marks.json` and re-render; never hand-edit the output PDF.
 - Every mark carries `why`: the exact source it came from (the note's words, or "score p12, red >
   over Cl. 2"). Reviewers and the player see it on hover.
+- **Every agent that plans, places, reviews or judges marks reads
+  [references/music-basics.md](references/music-basics.md) first.** It holds the notation rules the
+  marks must follow (articulations opposite the stem, slur vs tie, cue notes, repeats, transposition …).
+  Put it in every agent's brief.
 - Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
   act, and only what changes what they play or watch for. See
   [references/conventions.md](references/conventions.md).

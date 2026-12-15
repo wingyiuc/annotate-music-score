@@ -4,7 +4,10 @@ These were learned from real players' corrections. Follow them unless `rules.md`
 
 ## Placement
 - A mark sits **at the note it acts on**. Articulations sit centred on the note head, on the
-  head side (opposite the stem), and as close as the printed ink allows.
+  head side, **opposite the stem**: stem down = mark above the note, stem up = mark below. Read the
+  stem on the page. Beams set the direction, so a note's height alone doesn't tell you
+  (see [music-basics.md](music-basics.md)). The renderer does this itself and ignores a `place` that
+  contradicts it.
 - **Dynamics** go below the staff at the note, beside a printed dynamic rather than on it. Never
   stack a written dynamic on top of a printed one; if they'd collide, write it just to the right.
 - **Tempo words and metronome marks** for a movement go on the line of the printed tempo heading,

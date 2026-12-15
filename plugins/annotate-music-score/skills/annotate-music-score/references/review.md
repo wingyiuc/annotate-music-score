@@ -1,6 +1,6 @@
 # Review: three lenses and a judge
 
-Run after the first render, before the player sees anything. Every reviewer gets:
+Run after the first render, before the player sees anything. Every reviewer (and the judge) reads [music-basics.md](music-basics.md) first, and gets:
 `marks.json`, `placed.json`, `rules.md`, [conventions.md](conventions.md), and the source material
 (the notes / `items.json` and `dropped.json`, or the score crops). Reviewers **don't edit** anything;
 they write findings.
@@ -22,7 +22,12 @@ $PY $SK/crop_bars.py $W/annotated.pdf $W/bars.json $W/barmap.json $W/review_crop
 
 ## Lens 1 — bar by bar
 One agent per ~40 bars or per movement. For every mark in its range:
-- Is it in the bar and on the note the source names? Count notes in the crop.
+- Is it in the bar and on the note the source names? Count notes in the crop (cue notes, grace
+  notes and tuplet numbers are not this player's notes).
+- **Is every staccato / tenuto / accent on the note-head side, opposite the stem?** Look at the
+  stem in the crop: stem down means the mark is above, and stem up means it is below. Any mark on
+  the stem side is a finding. So is every "stem direction unclear" line the renderer printed:
+  check those by eye.
 - Is it readable? Does it touch notes, stems, beams or printed words? Is it the right size?
 - Does it say what the source says, no more and no less?
 - Is anything in the source for these bars **missing**?

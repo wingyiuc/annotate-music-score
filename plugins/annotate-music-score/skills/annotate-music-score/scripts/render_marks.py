@@ -204,7 +204,19 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         k = m['kind']
         box = None
         if k in SMALL or k in ('breath', 'cut'):
-            above = m.get('place', 'above' if (head is None or head[1] <= mid or k in ('fermata', 'breath', 'accent', 'marcato')) else 'below') == 'above'
+            # Articulations go on the note-head side, opposite the stem: stem down -> above the note,
+            # stem up -> below. The stem is read from the scan, never guessed from the note's height
+            # (beams decide stem direction), and this rule beats a "place" written in marks.json.
+            sd = None
+            if head is not None and k in ('staccato', 'tenuto', 'accent'):
+                sd, head = G.stem_info(b, head)  # also corrects a "head" that was really the flag / beam end
+            if head is not None and k in ('staccato', 'tenuto', 'accent') and not sd:
+                problems.append(f"{m.get('id')}: {k} at {m['mvt']} bar {m['bar']} - stem direction unclear "
+                                "(whole note or unreadable); side guessed from height, check it by eye")
+            if sd:
+                above = sd == 'down'
+            else:
+                above = m.get('place', 'above' if (head is None or head[1] <= mid or k in ('fermata', 'breath', 'accent', 'marcato')) else 'below') == 'above'
             w, h = {'staccato': (.55, .55), 'tenuto': (1.4, .35), 'accent': (2.0, 1.1), 'marcato': (1.1, 1.3),
                     'fermata': (2.0, 1.1), 'breath': (.75, 1.4), 'cut': (.6, 1.6)}[k]
             w, h = w * sp, h * sp

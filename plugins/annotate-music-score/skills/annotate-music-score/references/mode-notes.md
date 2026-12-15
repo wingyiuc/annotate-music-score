@@ -32,7 +32,7 @@ vertical reviewer checks this list.
 
 ## 3. Turn each kept item into marks — fan out
 
-Give each agent a movement or two, with `items.json`, `rules.md`, the bar crops
+Give each agent a movement or two, with [music-basics.md](music-basics.md), `items.json`, `rules.md`, the bar crops
 (`crop_bars.py … "II:12-13"`, note heads numbered) and [marks.md](marks.md) /
 [conventions.md](conventions.md). For each item the agent decides:
 

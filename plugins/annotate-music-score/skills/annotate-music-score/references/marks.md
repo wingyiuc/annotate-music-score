@@ -24,7 +24,7 @@
 | `why` | the source, quoted. Required. |
 | `note` | which note head in the bar, 1-based, as numbered in `crop_bars.py` images; `-1` = last |
 | `at` | instead of `note`: a fraction of the bar (0 = start, 1 = end) |
-| `place` | `above` / `below`, when the default is wrong |
+| `place` | `above` / `below`, when the default is wrong. Not for staccato / tenuto / accent: those always go opposite the stem the renderer reads on the page. |
 | `dx`, `dy` | last-resort nudge in points, after a reviewer or the player saw it |
 
 ## Kinds

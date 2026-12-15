@@ -36,7 +36,7 @@ Each agent gets one movement and these:
 - the part crops with numbered note heads;
 - `red.json` for its bars;
 - `score_staves.json`;
-- [marks.md](marks.md), [conventions.md](conventions.md) and `rules.md`.
+- [music-basics.md](music-basics.md), [marks.md](marks.md), [conventions.md](conventions.md) and `rules.md`.
 
 For each red mark on or next to the player's staff, write the mark on the same note of the part,
 with `why` = "score p.. bar .., red <what> on <staff>". For marks through the whole system, or on
