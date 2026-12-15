@@ -449,8 +449,12 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 elif what == 'accidentals':
                     rects, pad = printed_accidentals(G, g, heads(G, g)), .25 * g['sp']
                 elif what == 'passage':
-                    xs_ = [h_[0] for h_ in gh] or [g['x0'] + g['sp'], g['x1'] - g['sp']]
-                    rects = [fitz.Rect(min(xs_) - .6 * g['sp'], g['top'] - .4 * g['sp'], max(xs_) + .6 * g['sp'], g['bot'] + .4 * g['sp'])]
+                    th = true_heads(G, g, gh) or gh
+                    xs_ = [h_[0] for h_ in th] or [g['x0'] + g['sp'], g['x1'] - g['sp']]
+                    ys_ = [h_[1] for h_ in th]
+                    # cover the staff and every note of the run, ledger-line notes included
+                    rects = [fitz.Rect(min(xs_) - .7 * g['sp'], min([g['top'] - .4 * g['sp']] + [y_ - .7 * g['sp'] for y_ in ys_]),
+                                       max(xs_) + .7 * g['sp'], max([g['bot'] + .4 * g['sp']] + [y_ + .7 * g['sp'] for y_ in ys_]))]
                     pad = 0
                 else:  # notes: each head
                     rects = [fitz.Rect(hx - .55 * g['sp'], hy - .45 * g['sp'], hx + .55 * g['sp'], hy + .45 * g['sp']) for hx, hy in true_heads(G, g, gh)]
