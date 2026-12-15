@@ -9,13 +9,28 @@ The output is the player's **own part**, untouched, with markings added the way 
 would pencil them in: in the right bar, on the right note, clear of the printed ink, in a neat
 handwriting style. Nothing is retyped or re-engraved.
 
-Three ways in (they can be combined):
+Three ways in. They can be combined: a conductor often marks the score *and* sends notes. Then
+run both mode steps into the same `marks.json`, and let the vertical lens and the judge remove
+duplicates.
 
 | mode | input | reference |
 |---|---|---|
 | **score → part** | the conductor's marked full score (PDF) + the part | [references/mode-score.md](references/mode-score.md) |
 | **notes → part** | the conductor's written notes (pasted text, email, PDF) + the part | [references/mode-notes.md](references/mode-notes.md) |
 | **self** | the player says what they want marked | [references/mode-self.md](references/mode-self.md) |
+
+### What differs between the ways in, and what is shared
+
+| step | score → part | notes → part | self |
+|---|---|---|---|
+| map bars | the part **and** the score (`detect_bars --score`, one bar-map entry per system) | the part | the part |
+| find instructions | `red_ink.py` lists every coloured mark with its staff and bar; agents read whole-system crops | agents split the notes into `items.json` (who it's for, which bars, exact words) | the player's words |
+| `why` on each mark | what the conductor drew and where: `score p.44 bar 18, Clarinet staff: red accent ×3` | the conductor's exact sentence | the player's exact request |
+| vertical lens | the same bar across every staff of the score | every note addressed to a group the player belongs to | only if the request mentions others |
+| review app | part and score side by side, "Follow pointer" links bars (`app_bars.py`) | part only, each box quoting the note | part only |
+
+Shared by all of them: `marks.json`, the renderer, notation rather than words, the highlighter for
+drills, the three-lens review and the judge, and the two-level comment flow.
 
 ## Ground rules
 
@@ -124,6 +139,9 @@ findings.**
 ```bash
 $PY $SK/render_pages.py $W/annotated.pdf $W/part
 echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
+# score mode: the marked score beside the part, with bars linked
+$PY $SK/render_pages.py $W/score.pdf $W/score
+$PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/score.pdf $W/score_bars.json $W/score_barmap.json $W
 $PY <skill>/app/server.py $W 18770        # http://127.0.0.1:18770/?view=side-by-side
 ```
 Every comment box is at one of two levels, then archived:

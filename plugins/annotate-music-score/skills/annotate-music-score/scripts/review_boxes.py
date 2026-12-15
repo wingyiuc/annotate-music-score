@@ -120,6 +120,8 @@ def quote(why, mark=None):
     if it:
         text = re.sub(r'^(m\.\s*[0-9,\s\-f]+)(\[[^\]]*\])?[.:]?\s*', '', squash(it['text']))  # a bar reference copied into the quote
         return f"{who} — {where_of(it)}\n“{text}”"
+    if why.lower().startswith('score'):  # score mode: what the conductor drew, and where
+        return f"{who}'s score\n{squash(why)}"
     if why.lower().startswith('player'):
         return f"Your request\n“{squash(why.split(':', 1)[-1])}”"
     return f"{who}\n“{squash(clean(why)).split(' -- ')[0]}”"

@@ -39,7 +39,10 @@ Each agent gets one movement and these:
 - [music-basics.md](music-basics.md), [marks.md](marks.md), [conventions.md](conventions.md) and `rules.md`.
 
 For each red mark on or next to the player's staff, write the mark on the same note of the part,
-with `why` = "score p.. bar .., red <what> on <staff>". For marks through the whole system, or on
+with `why` = exactly what was drawn and where: `score p.44 bar 18, Clarinet staff: red accent ×3`.
+Copy the conductor's choice faithfully: the side they put a mark on (they read stems as musicians
+do), a shortened note drawn as flag + rest (`shorten`), written words verbatim. Only the spacing is
+standardised ([marking-patterns.md](marking-patterns.md)). For marks through the whole system, or on
 the top staff for everyone (tempo, "in 2", caesura, a fermata line), add them as global marks at
 the movement heading or the bar. Then look at the instruments around this one: a mark that the
 conductor put on every other staff of the section is meant for this one too. Write that as a
