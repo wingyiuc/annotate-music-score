@@ -99,8 +99,10 @@ cur = json.load(open(path)) if os.path.exists(path) else {}
 mine = set(json.load(open(ids_path))) if os.path.exists(ids_path) else set()
 keep = {k: v for k, v in cur.items() if k not in mine or v.get('status') == 'todo' or v.get('comment')}
 json.dump(sorted(mine | set(boxes)), open(ids_path, 'w'))
+arch_path = os.path.join(W, 'annotations-archive.json')
+archived = set(json.load(open(arch_path))) if os.path.exists(arch_path) else set()
 for k, v in boxes.items():
-    if k not in keep:
+    if k not in keep and k not in archived:  # never bring back what the player resolved
         keep[k] = v
 keep = dict(sorted(keep.items(), key=lambda kv: (kv[1]['doc'] != 'part', kv[1]['page'], round(kv[1]['box'][1], 2), kv[1]['box'][0])))  # the app lists them in this order
 json.dump(keep, open(path, 'w'), indent=2, ensure_ascii=False)
