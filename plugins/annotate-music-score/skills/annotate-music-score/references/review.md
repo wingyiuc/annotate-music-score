@@ -28,6 +28,8 @@ One agent per ~40 bars or per movement. For every mark in its range:
   stem in the crop: stem down means the mark is above, and stem up means it is below. Any mark on
   the stem side is a finding. So is every "stem direction unclear" line the renderer printed:
   check those by eye.
+- **Is it right at its note head?** An articulation below a dynamic or a hairpin, or more than a
+  space from its head, is a finding.
 - Is it readable? Does it touch notes, stems, beams or printed words? Is it the right size?
 - Does it say what the source says, no more and no less?
 - Is anything in the source for these bars **missing**?

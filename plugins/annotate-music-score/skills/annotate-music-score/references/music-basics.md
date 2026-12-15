@@ -39,7 +39,11 @@ otherwise in `rules.md`.
   they go in a space, never on a line.
 - **Accent (>)** goes just outside the staccato/tenuto, usually outside the staff.
 - **Marcato (^)** and **fermata** go **above** the staff.
-- Order outward from the head: staccato / tenuto, then accent, then slur.
+- **Right at the note.** An articulation sits directly above or below its note head, about half a
+  space from it. It never drifts away to clear room: not under the dynamic, not below hairpins or
+  words. The order outward from the head is: staccato / tenuto, then accent, then slur, then
+  dynamics and words. If a printed dynamic is close, the articulation still goes between the note
+  and the dynamic.
 - A mark belongs to one note. "Every note", "each slur" and "all eighths" mean one mark on each
   of them.
 

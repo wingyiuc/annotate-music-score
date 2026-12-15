@@ -7,7 +7,8 @@ These were learned from real players' corrections. Follow them unless `rules.md`
   head side, **opposite the stem**: stem down = mark above the note, stem up = mark below. Read the
   stem on the page. Beams set the direction, so a note's height alone doesn't tell you
   (see [music-basics.md](music-basics.md)). The renderer does this itself and ignores a `place` that
-  contradicts it.
+  contradicts it. They stay right next to the head, between the note and any dynamic, never pushed
+  out past it.
 - **Dynamics** go below the staff at the note, beside a printed dynamic rather than on it. Never
   stack a written dynamic on top of a printed one; if they'd collide, write it just to the right.
 - **Tempo words and metronome marks** for a movement go on the line of the printed tempo heading,

@@ -79,6 +79,19 @@ class Layout:
                 tries.append((self.ink_frac(pno, q) + .2 * (abs(dx) / sp + i) / 10, q))
         return min(tries, key=lambda t: t[0])[1]
 
+    def near(self, pno, r, step, limit, tol=0.02):
+        """Like search, but stays within `limit`: the first free spot, else the least-inked one
+        close to where it started (closer wins a tie)."""
+        best = None
+        for i in range(int(limit / abs(step)) + 1):
+            q = r + (0, i * step, 0, i * step)
+            if self.free(pno, q, tol):
+                return q
+            f = self.ink_frac(pno, q) + .01 * i
+            if best is None or f < best[0]:
+                best = (f, q)
+        return best[1]
+
     def search(self, pno, r, step, limit, tol=0.02):
         """Move rect r by `step` (dy, signed) until it is free; give up after `limit` points."""
         q = fitz.Rect(r)
@@ -237,7 +250,12 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 if k in ('fermata', 'accent', 'marcato'):  # outside the staff
                     y = min(y, top - .7 * sp - h) if above else max(y, bot + .7 * sp)
                 r = fitz.Rect(x - w / 2, y, x + w / 2, y + h)
-                r = L.search(pno, r, -.25 * sp if above else .25 * sp, 4 * sp, tol=.04)
+                if k in ('staccato', 'tenuto', 'accent'):
+                    # an articulation belongs right at its note head: it may move a little to clear
+                    # print, but never past a dynamic or other text - those sit further out.
+                    r = L.near(pno, r, -.2 * sp if above else .2 * sp, 1.0 * sp, tol=.04)
+                else:
+                    r = L.search(pno, r, -.25 * sp if above else .25 * sp, 4 * sp, tol=.04)
             c = ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
             C = tp(c)
             if k == 'staccato':
