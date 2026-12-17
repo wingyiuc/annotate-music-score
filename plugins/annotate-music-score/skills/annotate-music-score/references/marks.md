@@ -40,7 +40,7 @@
 | `cut` | | a slash through the slur at the note: "break the slur here" |
 | `shorten` | `value`: `eighth` (default) / `16th` | a flag on the note's stem and a rest after it, so a quarter becomes eighth + eighth rest. This is a conductor's usual way to write "clip", "short", "8th + 8th rest". Use it instead of words. |
 | `dynamic` | `text`: `pp`, `mf`, `sfz` … | handwritten, leaning right, below the staff |
-| `text` | `text`, `box: true`, `size` | words, above the staff unless `place: below`. Words that carry a dynamic (`sub. pp – echo`, `pp subito`) go **below**, under the lowest note they run beneath. If they'd collide with printed words, split them into two short lines (two marks, `size: .8`). |
+| `text` | `text`, `box: true`, `size` | words, above the staff unless `place: below`. Words that carry a dynamic (`sub. pp`, `pp subito`) go **below**, under the lowest note they run beneath. Split an instruction that mixes the two: the dynamic below, the character word (`ECHO`, `dolce`, `espress.`) above the staff, as two marks. |
 | `hairpin` | `dir`: `cresc`/`dim`, `to: {bar, note or at}` | ruled lines, below the staff |
 | `line` | `text` (e.g. `rit.`), `to` | words then a dashed extender |
 | `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |

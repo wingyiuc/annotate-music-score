@@ -48,7 +48,7 @@ note it covers. Words stay only where notation itself uses words (tempo, *in 1*,
 | "breathe", "space", "leave a gap" | `breath` |
 | "NO fermata", "ignore the tie" | `cross` |
 | "no repeat", "skip the first ending", "always take the 2nd ending" | the words **above** the bar (e.g. `NO repeat – 2nd ending`) and a `cross` with `target: bar` through each first-ending bar |
-| "subito pp – echo" and other dynamic words | `text` below the notes (dynamic words always go below), never above the staff |
+| "subito pp – echo": a dynamic plus a character word | two marks: `sub. pp` **below** the notes, `ECHO` **above** the staff |
 | "watch", "eyes up", "be ready" | `glasses` |
 | "drill …", "practise …" | `highlight` exactly what is to be drilled: `staccato` for "drill the staccato", `accidentals` for "drill the accidentals", `passage` for a run or figure ("drill the 16th-note scale"). Use no words. |
 
