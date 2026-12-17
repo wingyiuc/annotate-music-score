@@ -41,12 +41,14 @@ note it covers. Words stay only where notation itself uses words (tempo, *in 1*,
 | "very short", "staccato", "short and pointed", "all eighths short" | a `staccato` on **every** note it covers |
 | "clip the slur", "lift at the end of each slur" | a `staccato` on the **last note of every slur** (or `shorten` when a longer value must become shorter) |
 | "change to an eighth with an eighth rest", "clip it" | `shorten` |
-| "accent", "biting / explosive / pointed attack", "accent each slur" | an `accent` on every note named (each slur's first note) |
+| "accent", "biting / explosive / pointed attack", "accent each slur", "accent every tie or slur" | an `accent` on every note named: for slurs and ties, **the first note of each one**, head side, inside the slur |
 | "long", "full value", "sit on it" | a `tenuto` on each note |
 | "crescendo / diminuendo through …" | a `hairpin` over exactly those notes |
 | "subito p", "drop suddenly" | `dynamic` with `sub.`; or `circle` the printed one and add `sub.` |
 | "breathe", "space", "leave a gap" | `breath` |
 | "NO fermata", "ignore the tie" | `cross` |
+| "no repeat", "skip the first ending", "always take the 2nd ending" | the words **above** the bar (e.g. `NO repeat – 2nd ending`) and a `cross` with `target: bar` through each first-ending bar |
+| "subito pp – echo" and other dynamic words | `text` below the notes (dynamic words always go below), never above the staff |
 | "watch", "eyes up", "be ready" | `glasses` |
 | "drill …", "practise …" | `highlight` exactly what is to be drilled: `staccato` for "drill the staccato", `accidentals` for "drill the accidentals", `passage` for a run or figure ("drill the 16th-note scale"). Use no words. |
 

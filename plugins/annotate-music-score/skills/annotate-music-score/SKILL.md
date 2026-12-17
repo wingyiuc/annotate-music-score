@@ -122,6 +122,16 @@ and correct the mark with a `pin` (`{"dx": .., "dy": ..}` in points, applied on 
 until the check line is gone. Don't hand over a part with `CHECK` lines; they are exactly the
 mistakes a player finds on the first read.
 
+**The check can't catch a wrong head.** It measures each mark against the head the finder found, so
+when the finder takes beam ends for heads (dense 16ths, tuplets, figures in ledger lines) a mark can
+pass every check and still sit on the wrong note. For every articulation in a beamed group of
+sixteenths or a tuplet, look at the crop. If it is off, run `crop_grid.py` (a coordinate grid in
+the renderer's frame), read each head and stem by eye, and give the mark `"head": [x, y]` and
+`"stem"`:
+```bash
+$PY $SK/crop_grid.py $W/part.pdf $W/bars.json $W/barmap.json II 12 $W/grid.png
+```
+
 ### 5. Review — the three lenses, then an independent judge
 
 This is the step that makes the result trustworthy. Run it before the player ever sees the part.
