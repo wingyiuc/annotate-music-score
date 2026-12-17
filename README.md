@@ -22,6 +22,10 @@ hover a bar in one and the other jumps to the same bar. A local review app shows
 or send back what's wrong. Findings go from **to do** (fix needed) to **fixed** (please check)
 to **resolved & archived**.
 
+**[Read the illustrated guide →](https://claude.ai/artifact/Khv5rJqRFsd6JxPkuFGEzs)** An interactive
+page on what the skill does, the linked score ↔ part pointer, the review flow, and how it's built with
+harness engineering.
+
 ## Install
 
 In Claude Code:
