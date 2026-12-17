@@ -455,6 +455,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         mid = (top + bot) / 2
         hs = heads(G, b)
         x, head = anchor(G, b, m, hs)
+        if m.get('head'):  # the head read off a gridded crop (crop_grid.py) where the finder misreads dense beams
+            head = tuple(m['head']); x = head[0]
         P = pen(pno)
         pin = m.get('pin') or {}  # a correction made after looking at the rendered image; always applied
         tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0) + pin.get('dx', 0), q[1] + m.get('dy', 0) + pin.get('dy', 0))
@@ -466,7 +468,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             # stem up -> below. The stem is read from the scan, never guessed from the note's height
             # (beams decide stem direction), and this rule beats a "place" written in marks.json.
             sd = None
-            if head is not None and k in ('staccato', 'tenuto', 'accent'):
+            if head is not None and k in ('staccato', 'tenuto', 'accent') and m.get('stem') in ('up', 'down'):
+                sd = m['stem']  # read by eye together with "head"
+            elif head is not None and k in ('staccato', 'tenuto', 'accent'):
                 sd, head = G.stem_info(b, head)  # also corrects a "head" that was really the flag / beam end
                 x = head[0]  # and the mark follows the corrected head
             if head is not None and k in ('staccato', 'tenuto', 'accent') and not sd:
@@ -496,7 +500,12 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 r = fitz.Rect(x - w / 2, yc - h / 2, x + w / 2, yc + h / 2)
             else:
                 side = -1 if above else 1
-                if head is not None and k in ('staccato', 'tenuto', 'accent'):
+                if head is not None and k in ('staccato', 'tenuto', 'accent') and m.get('head') and not top - .3 * sp <= head[1] <= bot + .3 * sp:
+                    # a head read by eye outside the staff: just past it (half a head + the measured gap),
+                    # inside any slur; no searching through ink, which would pull it to the slur
+                    ty = head[1] + side * (.5 * sp + (.45 if k != 'accent' else .5) * sp + h / 2)
+                    r = fitz.Rect(x - w / 2, ty - h / 2, x + w / 2, ty + h / 2)
+                elif head is not None and k in ('staccato', 'tenuto', 'accent'):
                     ty = ideal_y(G, b, head, side, k, h / 2)
                     r = fitz.Rect(x - w / 2, ty - h / 2, x + w / 2, ty + h / 2)
                 else:
@@ -505,7 +514,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                     if k in ('fermata', 'accent', 'marcato'):  # outside the staff
                         y = min(y, top - .7 * sp - h) if above else max(y, bot + .7 * sp)
                     r = fitz.Rect(x - w / 2, y, x + w / 2, y + h)
-                if k in ('staccato', 'tenuto', 'accent'):
+                if k in ('staccato', 'tenuto', 'accent') and m.get('head'):
+                    pass  # placed from a head read by eye: trusted
+                elif k in ('staccato', 'tenuto', 'accent'):
                     # an articulation belongs right at its note head: it may move a little to clear
                     # print, but never past a dynamic or other text - those sit further out.
                     r = L.near(pno, r, (.2 if k == 'accent' else .25) * sp * side, 1.0 * sp, tol=.06, pad=(.2 if k == 'staccato' else .1) * sp)
@@ -667,10 +678,12 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         elif k in ('dynamic', 'text', 'glasses'):
             txt = m.get('text', '')
             dyn = k == 'dynamic' or txt.strip() in DYN
+            # words that carry a dynamic ("sub. pp - echo", "pp subito") are dynamics too: below the staff
+            has_dyn = dyn or any(w.strip('.,!-()').lower() in DYN for w in txt.split()) or txt.lower().startswith('sub')
             size = m.get('size', 1.0) * (2.8 if dyn else 2.5) * sp
             w = text_width(txt, size, dyn) if k != 'glasses' else 5.2 * sp
             h = size * (0.8 if dyn else 0.9) if k != 'glasses' else 2.0 * sp
-            above = m.get('place', 'below' if dyn else 'above') == 'above'
+            above = m.get('place', 'below' if has_dyn else 'above') == 'above'
             x0 = x - (.4 * sp if dyn else .3 * sp)
             if above:
                 y_base = top - 1.2 * sp
@@ -681,8 +694,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             else:
                 y_top = bot + 1.4 * sp
                 r = fitz.Rect(x0, y_top, x0 + w, y_top + h)
-                if head is not None:
-                    r = r + (0, max(0, head[1] + 1.5 * sp - r.y0), 0, max(0, head[1] + 1.5 * sp - r.y0))
+                low = max([hy for hx, hy in hs if r.x0 - sp <= hx <= r.x1 + sp] + ([head[1]] if head is not None else []), default=None)
+                if low is not None:  # under the lowest note it runs beneath, not just the first
+                    r = r + (0, max(0, low + 1.5 * sp - r.y0), 0, max(0, low + 1.5 * sp - r.y0))
                 r = L.spot(pno, r, .3 * sp, 3.5 * sp, sp)
             if k == 'glasses':
                 cy = (r.y0 + r.y1) / 2 + .1 * sp
@@ -736,6 +750,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             tgt = m.get('target', 'dynamic' if k == 'circle' else 'above')
             if tgt == 'note' and head is not None:
                 r = fitz.Rect(head[0] - .9 * sp, head[1] - .8 * sp, head[0] + .9 * sp, head[1] + .8 * sp)
+            elif tgt == 'bar':  # the whole bar, e.g. a first ending that is not played
+                r = fitz.Rect(b['x0'] + 1.0 * sp, top + .3 * sp, b['x1'] - 1.0 * sp, bot - .3 * sp)
             else:
                 r = find_printed(G, b, x, tgt, whole_bar='note' not in m and 'at' not in m, hs=hs)
             if r is None:
