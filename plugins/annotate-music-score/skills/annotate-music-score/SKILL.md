@@ -53,12 +53,28 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 - Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
   act, and only what changes what they play or watch for. See
   [references/conventions.md](references/conventions.md).
-- **Every update ends with a live preview link.** After any rebuild (marks, a draft, a reassembled
-  or cleaned part, any job on the player's music, not only the marking workflow), re-render the
-  pages into the review folder and give the player the localhost URL
-  (`http://127.0.0.1:PORT/?view=side-by-side`) in the same reply. Start the server once and keep it
-  up. The app reloads by itself when the page images change. A file path alone is not a hand-over:
-  the player gives feedback by commenting in the app.
+- **Every update ends with a live preview link, with the bar pointer working.** This applies to
+  any job on the player's music (marks, a draft, a reassembled or cleaned part), not only the
+  marking workflow. A file path alone is not a hand-over: the player reviews and comments in the
+  app. Follow **Hand over** below every time; it is not optional and has no shortcut.
+
+## Hand over (after every update, every job)
+
+1. **Bar map.** Every PDF shown in the app (the part and, if there is one, the score or reference)
+   has a `barmap.json` made by the bar-mapping agents (Workflow step 2). For a part assembled from
+   other PDFs, map the bars on the *sources* and carry them through the assembly, so a rebuild
+   doesn't break them.
+2. **Pages.** Render the current pages into `WORKDIR/part/` (and `score/`).
+3. **Pointer.** Run `app_bars.py` *after* the pages, every time; a rebuild makes the old one stale.
+4. **Server.** Start `app/server.py WORKDIR PORT` once and keep it running; it reloads itself.
+   - It **refuses to start** without `app_bars.json` or with an empty one.
+   - It shows a **red banner** to the player when the pointer is stale (page images newer than
+     `app_bars.json`) or leaves part pages without bars.
+5. **Check.** `curl http://127.0.0.1:PORT/health` must return `"ok": true` with no warnings. Then
+   look at one page of each kind with the paired boxes drawn, to see that the boxes sit on the
+   right bars.
+6. **Reply** with `http://127.0.0.1:PORT/?view=side-by-side` and the `/health` numbers (bars,
+   paired). If the check failed, say so and fix it; never hand over a red banner.
 
 ## Setup (once per machine)
 
