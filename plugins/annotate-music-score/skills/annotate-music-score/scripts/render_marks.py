@@ -497,6 +497,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         x, head = anchor(G, b, m, hs)
         if m.get('head'):  # the head read off a gridded crop (crop_grid.py) where the finder misreads dense beams
             head = tuple(m['head']); x = head[0]
+        if m.get('head_rel'):  # the same in staff spaces from the bar's left barline / top line: survives re-layout
+            head = (b['x0'] + m['head_rel'][0] * sp, top + m['head_rel'][1] * sp); x = head[0]
         P = pen(pno)
         pin = m.get('pin') or {}  # a correction made after looking at the rendered image; always applied
         tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0) + pin.get('dx', 0), q[1] + m.get('dy', 0) + pin.get('dy', 0))
