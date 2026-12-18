@@ -449,6 +449,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
     # blobs that cross its edge are print (staff lines, clefs, stems) and stay. The mark is then centred
     # on what was erased, unless it gives "xy".
     erased_at = {}
+    INK = spec.get('erase_ink', 228)        # lighter than this is paper; faint pencil is ~200-228
     for m in spec['marks']:
         b = G.bar(m['mvt'], m['bar']) if (m.get('erase') or m.get('erase_rel')) else None
         if not b:
@@ -463,22 +464,30 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             rr = (box_ + (-3, -3, 3, 3)) & pg.rect
             pix = pg.get_pixmap(dpi=300, clip=rr, colorspace=fitz.csGRAY)
             g = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width).copy()
-            lab, n = ndimage.label(g < 200, structure=np.ones((3, 3)))
             ix0, iy0 = int((box_.x0 - rr.x0) * z), int((box_.y0 - rr.y0) * z)
             ix1, iy1 = int((box_.x1 - rr.x0) * z), int((box_.y1 - rr.y0) * z)
             inside = np.zeros_like(g, bool); inside[iy0:iy1, ix0:ix1] = True
-            cross = set(np.unique(lab[~inside & (lab > 0)]))
-            gone = np.isin(lab, [i for i in range(1, n + 1) if i not in cross])
+            # several ink levels: dark pencil stands free at 200; very faint pencil only shows at a
+            # lighter level, where a grey halo may join it to nearby print. Erase whatever stands free
+            # (lies wholly inside the box) at any level; what crosses the box edge is print and stays.
+            gone = np.zeros_like(inside); keep = np.zeros_like(inside)
+            for lvl in (200, 215, INK):
+                lab, n = ndimage.label(g < lvl, structure=np.ones((3, 3)))
+                cross = set(np.unique(lab[~inside & (lab > 0)])) - {0}
+                gone |= np.isin(lab, [i for i in range(1, n + 1) if i not in cross])
+                if lvl == 200:
+                    keep = np.isin(lab, list(cross))
+            gone &= ~keep
             if m.get('wipe'):  # the box holds no print at all (checked by eye): clear every stroke in it,
                 # except long horizontal runs crossing the whole box (staff lines, a "cresc. - - -" line),
                 # which are always print and are kept even when a wipe box reaches them
-                gone = inside & (g < 200)
+                gone = inside & (g < INK)
                 rows = (g < 200)[:, ix0:ix1].mean(1) > .6
                 gone[ndimage.binary_dilation(rows, iterations=1)] = False
+                keep = np.zeros_like(gone)
             if not gone.any():
                 problems.append(f"{m.get('id')}: nothing to erase in {e} (pencil touches print, or the box misses it)")
                 continue
-            keep = np.zeros_like(gone) if m.get('wipe') else np.isin(lab, list(cross - {0}))
             g[ndimage.binary_dilation(gone, iterations=2) & ~keep] = 255
             pg.insert_image(rr, pixmap=fitz.Pixmap(fitz.csGRAY, pix.width, pix.height, g.tobytes(), False))
             ys, xs = np.nonzero(gone)
