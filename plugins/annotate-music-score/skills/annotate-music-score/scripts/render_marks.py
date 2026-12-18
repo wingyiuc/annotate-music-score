@@ -469,8 +469,12 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             inside = np.zeros_like(g, bool); inside[iy0:iy1, ix0:ix1] = True
             cross = set(np.unique(lab[~inside & (lab > 0)]))
             gone = np.isin(lab, [i for i in range(1, n + 1) if i not in cross])
-            if m.get('wipe'):  # the box holds no print at all (checked by eye): clear every stroke in it
+            if m.get('wipe'):  # the box holds no print at all (checked by eye): clear every stroke in it,
+                # except long horizontal runs crossing the whole box (staff lines, a "cresc. - - -" line),
+                # which are always print and are kept even when a wipe box reaches them
                 gone = inside & (g < 200)
+                rows = (g < 200)[:, ix0:ix1].mean(1) > .6
+                gone[ndimage.binary_dilation(rows, iterations=1)] = False
             if not gone.any():
                 problems.append(f"{m.get('id')}: nothing to erase in {e} (pencil touches print, or the box misses it)")
                 continue

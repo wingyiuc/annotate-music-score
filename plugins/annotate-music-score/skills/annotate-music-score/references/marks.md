@@ -30,7 +30,7 @@
 | `head_rel` | the note by eye like `head`, but in staff spaces from the bar's left barline and top staff line (`crop_grid.py` prints both): moves with the bar when the part is laid out again. Prefer it to `head` in a part that may be re-laid out. |
 | `pin` | `{"dx": .., "dy": ..}`: a correction made **after looking at the rendered image** (for a `CHECK` the renderer couldn't solve). Always applied, and the mark is then trusted. |
 | `erase_rel` | re-inking the player's pencil: boxes `[x0, y0, x1, y1]` in **staff spaces** from the bar's left barline and top staff line (`crop_grid.py` prints both), drawn generously round the pencil. Every ink blob lying wholly inside a box is erased; blobs crossing its edge are print and stay. A text mark is then centred on what was erased. They move with the bar when the part is laid out again. (`erase`: the same in absolute points, for a part that will never be re-laid out.) |
-| `wipe` | `true`: clear **every** stroke in the erase boxes. Only where the box holds no print at all (pencil touching print, e.g. a pencilled box drawn against a printed one). |
+| `wipe` | `true`: clear **every** stroke in the erase boxes (long horizontal lines crossing the box, i.e. staff lines, are kept). Only where the box holds no print at all (pencil touching print, e.g. a pencilled box drawn against a printed one). |
 | `xy` | `[x, y]`: centre of a text mark in points, when it must sit at an exact spot. |
 | `size` | scale (text default 1.0; an `accidental` defaults to 1.25 so a fix stands out). |
 
