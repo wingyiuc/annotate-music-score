@@ -219,6 +219,14 @@ The player checks each level-2 box. If it's right, they click **✓ Resolved**: 
 app confirms it. If it's wrong, they type what's wrong and **Post**, or click **↺ Not fixed — send
 back**: it goes back to level 1. An archived box can be reopened from the archive view.
 
+**Checking many boxes fast.** Tell the player about these in every hand-over that has more than a
+few level-2 boxes:
+- Keys (not while typing in a box): **N**/**P** jump to the next/previous fixed box, turning the page
+  to it; **R** resolves the open box and opens the next one; **Esc** closes it.
+- **✓ Resolve fixed on this page** resolves every fixed box on the part page in view;
+  **✓ Resolve all fixed** resolves every one. Both ask to confirm first, and both archive, so any
+  box can still be reopened.
+
 - **First hand-over**: every mark was made by one agent and checked by the reviewers and the judge,
   so each one is already level 2. Put a box round every mark group, carrying the source's own words,
   plus one for every instruction that was deliberately not marked, with the reason:
