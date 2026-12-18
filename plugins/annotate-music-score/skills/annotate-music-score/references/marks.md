@@ -28,6 +28,10 @@
 | `dx`, `dy` | nudge for words and signs placed by position. Ignored for an articulation whose note the renderer reads, because the engraving rules place those. |
 | `head`, `stem` | `"head": [x, y]` (points, read off `crop_grid.py`) and `"stem": "up"/"down"`: the note read **by eye**, for dense beamed groups (16ths, tuplets) where the finder takes beam ends for heads. The articulation is then placed straight from it: just past the head, inside any slur. |
 | `pin` | `{"dx": .., "dy": ..}`: a correction made **after looking at the rendered image** (for a `CHECK` the renderer couldn't solve). Always applied, and the mark is then trusted. |
+| `erase_rel` | re-inking the player's pencil: boxes `[x0, y0, x1, y1]` in **staff spaces** from the bar's left barline and top staff line (`crop_grid.py` prints both), drawn generously round the pencil. Every ink blob lying wholly inside a box is erased; blobs crossing its edge are print and stay. A text mark is then centred on what was erased. They move with the bar when the part is laid out again. (`erase`: the same in absolute points, for a part that will never be re-laid out.) |
+| `wipe` | `true`: clear **every** stroke in the erase boxes. Only where the box holds no print at all (pencil touching print, e.g. a pencilled box drawn against a printed one). |
+| `xy` | `[x, y]`: centre of a text mark in points, when it must sit at an exact spot. |
+| `size` | scale (text default 1.0; an `accidental` defaults to 1.25 so a fix stands out). |
 
 ## Kinds
 
@@ -46,7 +50,20 @@
 | `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |
 | `cross` | `target` as for circle; `fermata` finds the fermata anywhere in the bar; `bar` crosses out the whole bar | an X through a printed sign ("NO fermata"), or through a bar that isn't played (a first ending that's skipped) |
 | `glasses` | | 👓 the players' "watch the conductor" sign |
+| `accidental` | `sign`: `flat` / `sharp` / `natural`; the note by `note` (or `head`) | a pen ♭ ♯ ♮ just left of the note head: a wrong-note fix, or a courtesy reminder the player pencilled |
 | `highlight` | `what`: `staccato` (the printed dots), `accents` (the printed >, found by shape even where they touch a slur), `accidentals` (the printed ♯ ♭ ♮), `passage` (a stroke along the run), `notes` (each head; `notes: [1, 3]` to pick); `to: {bar}` to run on through later bars | yellow highlighter over the printed notation to practise: the mark for "drill this" |
+
+## Re-inking the player's pencil
+
+When a player wants their pencil made clear (rehearsal letters, bar numbers, note fixes), each pencil
+mark becomes a pen mark that **replaces** it: the same content, with `erase_rel` round the pencil.
+- Rehearsal letter: `text`, `box: true`, `size` ~0.75.
+- Bar number: `text`, `size` ~0.75 (where the pencil number was, usually under the clef).
+- Accidental / note fix: `accidental` on its note. Check it against the reference (in a transposed
+  part, against the original moved by the interval) and say in `comment` whether it agrees, is a
+  courtesy reminder (already in the key or earlier in the bar), or disagrees (then status `todo`).
+- Pencilled dynamics and words: `dynamic` / `text`, as usual.
+Look at each result in `crop_grid.py --grey`: no pencil left, no print lost.
 
 Spanners (`hairpin`, `line`) stop at the end of a staff; for one that runs over a line break, give a
 second mark on the next staff.
