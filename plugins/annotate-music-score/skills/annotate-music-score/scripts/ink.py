@@ -131,7 +131,13 @@ class Pen:
         if dynamic:
             m = fitz.Matrix(1, 0, 0.22, 1, 0, 0) * m
         x = 0.0
-        for run in re.findall(r'\d+|\D+', text):
+        for run in re.findall(r'♩|\d+|[^\d♩]+', text):
+            if run == '♩':  # the script font has no note symbol: draw a quarter note by hand (tempo marks)
+                self.blob((org.x + x + .3 * size, org.y - .17 * size), .27 * size, .19 * size, rng, ang=-.35)
+                self.stroke([(org.x + x + .55 * size, org.y - .22 * size), (org.x + x + .55 * size, org.y - 1.0 * size)], .07 * size, rng, 'flat', .01)
+                self.commit()
+                x += .68 * size
+                continue
             digits = run[0].isdigit()
             f = DIGIT_FONT if digits else FONT
             fs = size * (0.98 if digits else 1.0)
@@ -150,7 +156,8 @@ class Pen:
 
 def text_width(text, size, dynamic=False):
     text = text.replace('\xa0', ' ').replace('—', ' - ').replace('–', '-').replace('→', '->')
-    w = 0.0
+    w = .68 * size * text.count('♩')
+    text = text.replace('♩', '')
     for run in re.findall(r'\d+|\D+', text):
         digits = run[0].isdigit()
         f = DIGIT_FONT if digits else FONT
