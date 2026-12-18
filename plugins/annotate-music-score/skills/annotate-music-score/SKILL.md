@@ -53,6 +53,12 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 - Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
   act, and only what changes what they play or watch for. See
   [references/conventions.md](references/conventions.md).
+- **Every update ends with a live preview link.** After any rebuild (marks, a draft, a reassembled
+  or cleaned part, any job on the player's music, not only the marking workflow), re-render the
+  pages into the review folder and give the player the localhost URL
+  (`http://127.0.0.1:PORT/?view=side-by-side`) in the same reply. Start the server once and keep it
+  up. The app reloads by itself when the page images change. A file path alone is not a hand-over:
+  the player gives feedback by commenting in the app.
 
 ## Setup (once per machine)
 
