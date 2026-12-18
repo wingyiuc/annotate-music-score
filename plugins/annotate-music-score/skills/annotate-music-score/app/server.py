@@ -14,6 +14,8 @@ WORKDIR holds:
                            at its bars in the other pane ('Follow pointer' toggles the page turning)
   annotations.json         comments / review boxes (review_boxes.py writes the first ones)
   annotations-archive.json resolved ones
+The bar pointer is required: the server refuses to start without app_bars.json (or with an empty
+one), shows a red banner when it is stale or misses part pages, and GET /health reports it.
 Two levels, then the archive:
   todo   level 1 — a finding, fix needed (the player's comment, or a reviewer's finding)
   fixed  level 2 — Claude (or an agent) made the fix; the player checks it. Wrong again -> todo.
@@ -56,6 +58,31 @@ def config():
     return title, part, score
 
 
+def pointer_status():
+    """Is the bar pointer usable? It must exist, cover the part's pages and be newer than them."""
+    f = base / 'app_bars.json'
+    if not f.exists():
+        return {'ok': False, 'error': 'no app_bars.json: run scripts/app_bars.py before starting the app'}
+    try:
+        rows = json.loads(f.read_text())
+    except ValueError:
+        return {'ok': False, 'error': 'app_bars.json is not valid JSON: rerun scripts/app_bars.py'}
+    if not rows:
+        return {'ok': False, 'error': 'app_bars.json has no bars: build the bar map (step 2), then rerun app_bars.py'}
+    n = count('part')
+    covered = {r[4] for r in rows if r[4]}
+    missing = [k for k in range(1, n + 1) if k not in covered]
+    paired = sum(1 for r in rows if r[2]) if count('score') else len(rows)
+    imgs = [g.stat().st_mtime for d in ('part', 'score') if (base / d).exists() for g in (base / d).glob('p-*.jpg')]
+    stale = bool(imgs) and max(imgs) > f.stat().st_mtime + 1
+    warn = []
+    if missing:
+        warn.append(f'part pages with no bars: {missing}')
+    if stale:
+        warn.append('page images are newer than app_bars.json: rerun app_bars.py after every rebuild')
+    return {'ok': not warn, 'bars': len(rows), 'paired': paired, 'part_pages': n, 'warnings': warn}
+
+
 def page_html():
     title, part, score = config()
     counts = {'score': count('score'), 'part': count('part')}
@@ -68,6 +95,13 @@ def page_html():
             .replace('__FILE__', js(f'{title} - boxed comments.json'))
             .replace('__NSCORE__', str(max(counts['score'], 1))).replace('__SCORESTART__', '1' if counts['score'] < 3 else '3')
             .replace('__NPART__', str(counts['part'])).replace('__SCORELONG__', f'{score}’s score').replace('__TITLE__', title).replace('__PART__', part))
+    st = pointer_status()
+    if not st['ok']:  # never let a broken pointer pass silently: a red banner the player can't miss
+        msg = st.get('error') or '; '.join(st['warnings'])
+        banner = json.dumps('Bar pointer not ready: ' + msg).replace('<', '\\u003c')
+        html = html.replace('</title>', '</title><script>addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");'
+                            'b.id="pointer-banner";b.style.cssText="background:#b00020;color:#fff;padding:8px 14px;font:600 14px system-ui";'
+                            'b.textContent=' + banner + ';document.body.prepend(b)})</script>', 1)
     if not counts['score']:  # notes or self mode: part only
         html = html.replace('</title>', '</title><style>.duo{grid-template-columns:minmax(0,1fr)!important}#score{display:none!important}</style>', 1)
     return html.encode('utf-8'), counts
@@ -111,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps(load()).encode(), 'application/json')
         if path == '/archive':
             return self.send(json.dumps(load_archive()).encode(), 'application/json')
+        if path == '/health':
+            return self.send(json.dumps(pointer_status()).encode(), 'application/json')
         if path == '/version':
             imgs = [f.stat().st_mtime_ns for d in ('part', 'score') if (base / d).exists() for f in (base / d).glob('p-*.jpg')]
             ann = str(state.stat().st_mtime_ns) if state.exists() else '0'
@@ -180,5 +216,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    st = pointer_status()
+    if 'error' in st:  # the pointer is part of every hand-over: refuse to start without it
+        sys.exit('REFUSING TO START: ' + st['error'] + '\n(see SKILL.md, "Hand over": bar map -> app_bars.py -> server)')
+    for w in st['warnings']:
+        print('WARNING:', w)
+    print(f"pointer: {st['bars']} bars, {st['paired']} paired, {st['part_pages']} part pages")
     print(f'review app on http://127.0.0.1:{port}/?view=side-by-side  (work dir {base})')
     ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
