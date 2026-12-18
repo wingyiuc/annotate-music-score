@@ -51,7 +51,7 @@
 | `circle` | `target`: `dynamic` (printed below), `above` (printed above), `fermata`, `note` | a pen ring round the printed sign |
 | `cross` | `target` as for circle; `fermata` finds the fermata anywhere in the bar; `bar` crosses out the whole bar | an X through a printed sign ("NO fermata"), or through a bar that isn't played (a first ending that's skipped) |
 | `glasses` | | 👓 the players' "watch the conductor" sign |
-| `accidental` | `sign`: `flat` / `sharp` / `natural`; the note by `note` (or `head`) | a pen ♭ ♯ ♮ just left of the note head: a wrong-note fix, or a courtesy reminder the player pencilled |
+| `accidental` | `sign`: `flat` / `sharp` / `natural`; the note by `note` (or `head`) | a pen ♭ ♯ ♮ just left of the note head: a wrong-note fix, or a courtesy reminder the player pencilled. Players find a sign beside the head hides it: prefer `place: "above"` (centred over the note, clear of the staff), or `"below"` when the gap above is full (hairpin, the staff above's ledger notes). Drop any old `dx`/`dy` when you switch. |
 | `highlight` | `what`: `staccato` (the printed dots), `accents` (the printed >, found by shape even where they touch a slur), `accidentals` (the printed ♯ ♭ ♮), `passage` (a stroke along the run), `notes` (each head; `notes: [1, 3]` to pick); `to: {bar}` to run on through later bars | yellow highlighter over the printed notation to practise: the mark for "drill this" |
 
 ## Re-inking the player's pencil

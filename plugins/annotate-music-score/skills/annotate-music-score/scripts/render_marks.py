@@ -736,7 +736,15 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             hx, hy = head
             sign = m.get('sign', 'flat')
             xr = hx - .95 * sp                      # right edge: clear of the head (half-width ~.65 sp)
-            sp = sp * m.get('size', 1.25)            # a re-inked fix should be easy to see: a little larger than print                      # right edge: clear of the head (half-width ~.65 sp)
+            sp0, sp = sp, sp * m.get('size', 1.25)   # a re-inked fix should be easy to see: a little larger than print
+            if m.get('place') == 'above':           # over the note, clear of the staff, so it never hides the head
+                half, below = {'flat': (.43, .7), 'sharp': (.55, 1.5)}.get(sign, (.38, 1.5))
+                xr = hx + half * sp
+                hy = min(hy - .8 * sp0, top - .6 * sp0) - below * sp
+            elif m.get('place') == 'below':         # under the note, clear of the staff: when the space above is taken
+                half, above_ = {'flat': (.43, 2.0), 'sharp': (.55, 1.5)}.get(sign, (.38, 1.5))
+                xr = hx + half * sp
+                hy = max(hy + .8 * sp0, bot + .6 * sp0) + above_ * sp
             if sign == 'flat':
                 xl = xr - .85 * sp
                 P.stroke([tp((xl, hy - 2.0 * sp)), tp((xl, hy + .55 * sp))], .2 * sp, rng, 'flat', .02)
