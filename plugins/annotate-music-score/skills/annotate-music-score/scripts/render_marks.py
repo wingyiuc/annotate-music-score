@@ -444,6 +444,46 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             pens[pno] = Pen(G.d[pno - 1], ink)
         return pens[pno]
 
+    # pencil eraser first. A mark that re-inks the player's pencil carries "erase": boxes (deskewed
+    # points) drawn generously round the pencil. Every ink blob lying wholly inside a box is erased;
+    # blobs that cross its edge are print (staff lines, clefs, stems) and stay. The mark is then centred
+    # on what was erased, unless it gives "xy".
+    erased_at = {}
+    for m in spec['marks']:
+        b = G.bar(m['mvt'], m['bar']) if (m.get('erase') or m.get('erase_rel')) else None
+        if not b:
+            continue
+        pno = b['page']; pg = G.d[pno - 1]; z = 300 / 72; found = []
+        # erase_rel: [x0, y0, x1, y1] in staff spaces from the bar's left barline and the top staff
+        # line, so the boxes move with the bar when the part is laid out again
+        rel = [[b['x0'] + q[0] * b['sp'], b['top'] + q[1] * b['sp'], b['x0'] + q[2] * b['sp'], b['top'] + q[3] * b['sp']] for q in m.get('erase_rel', [])]
+        for e in list(m.get('erase', [])) + rel:
+            a_, c_ = G.to_page(pno, e[0], e[1]), G.to_page(pno, e[2], e[3])
+            box_ = fitz.Rect(min(a_.x, c_.x), min(a_.y, c_.y), max(a_.x, c_.x), max(a_.y, c_.y))
+            rr = (box_ + (-3, -3, 3, 3)) & pg.rect
+            pix = pg.get_pixmap(dpi=300, clip=rr, colorspace=fitz.csGRAY)
+            g = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width).copy()
+            lab, n = ndimage.label(g < 200, structure=np.ones((3, 3)))
+            ix0, iy0 = int((box_.x0 - rr.x0) * z), int((box_.y0 - rr.y0) * z)
+            ix1, iy1 = int((box_.x1 - rr.x0) * z), int((box_.y1 - rr.y0) * z)
+            inside = np.zeros_like(g, bool); inside[iy0:iy1, ix0:ix1] = True
+            cross = set(np.unique(lab[~inside & (lab > 0)]))
+            gone = np.isin(lab, [i for i in range(1, n + 1) if i not in cross])
+            if m.get('wipe'):  # the box holds no print at all (checked by eye): clear every stroke in it
+                gone = inside & (g < 200)
+            if not gone.any():
+                problems.append(f"{m.get('id')}: nothing to erase in {e} (pencil touches print, or the box misses it)")
+                continue
+            keep = np.zeros_like(gone) if m.get('wipe') else np.isin(lab, list(cross - {0}))
+            g[ndimage.binary_dilation(gone, iterations=2) & ~keep] = 255
+            pg.insert_image(rr, pixmap=fitz.Pixmap(fitz.csGRAY, pix.width, pix.height, g.tobytes(), False))
+            ys, xs = np.nonzero(gone)
+            found.append((rr.x0 + xs.min() / z, rr.y0 + ys.min() / z, rr.x0 + xs.max() / z, rr.y0 + ys.max() / z))
+        if found:
+            x0_, y0_ = min(f[0] for f in found), min(f[1] for f in found)
+            x1_, y1_ = max(f[2] for f in found), max(f[3] for f in found)
+            erased_at[m.get('id')] = ((x0_ + x1_) / 2, (y0_ + y1_) / 2, x1_ - x0_, y1_ - y0_)
+
     # small signs first (they sit closest to the notes), then words, then spanners and rings
     order = {'highlight': -1, 'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
              'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6}
@@ -675,6 +715,34 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                 a, c2 = (xr + off - 1.0, top - .6 * sp), (xr + off + 1.0, top - 2.4 * sp)
                 P.stroke([tp((a[0], c2[1])), tp((c2[0], a[1]))], .35 * sp, rng, 'taper', .02)
             box = fitz.Rect(xr - 2.8, top - 2.4 * sp, xr + 1.2, top - .6 * sp)
+        elif k == 'accidental':  # a pen ♭ ♯ ♮ just left of its note head: a note fix or a courtesy reminder
+            if head is None:
+                problems.append(f"{m.get('id')}: accidental at {m['mvt']} bar {m['bar']} needs its note (note/at or head)"); continue
+            hx, hy = head
+            sign = m.get('sign', 'flat')
+            xr = hx - .95 * sp                      # right edge: clear of the head (half-width ~.65 sp)
+            sp = sp * m.get('size', 1.25)            # a re-inked fix should be easy to see: a little larger than print                      # right edge: clear of the head (half-width ~.65 sp)
+            if sign == 'flat':
+                xl = xr - .85 * sp
+                P.stroke([tp((xl, hy - 2.0 * sp)), tp((xl, hy + .55 * sp))], .2 * sp, rng, 'flat', .02)
+                bowl = bez((xl, hy - .2 * sp), (xl + .6 * sp, hy - .75 * sp), (xr + .25 * sp, hy - .15 * sp), (xl, hy + .55 * sp), 10)
+                P.stroke([tp(q) for q in bowl], .22 * sp, rng, 'even', .03)
+                r = fitz.Rect(xl - .2 * sp, hy - 2.0 * sp, xr + .2 * sp, hy + .7 * sp)
+            elif sign == 'sharp':
+                xl = xr - 1.1 * sp
+                for vx, dy0 in ((xl + .3 * sp, .15 * sp), (xr - .3 * sp, -.15 * sp)):
+                    P.stroke([tp((vx, hy - 1.3 * sp + dy0)), tp((vx, hy + 1.3 * sp + dy0))], .17 * sp, rng, 'flat', .02)
+                for oy in (-.45 * sp, .45 * sp):
+                    P.stroke([tp((xl, oy + hy + .2 * sp)), tp((xr, oy + hy - .2 * sp))], .3 * sp, rng, 'flat', .02)
+                r = fitz.Rect(xl - .1 * sp, hy - 1.5 * sp, xr + .1 * sp, hy + 1.5 * sp)
+            else:  # natural
+                xl = xr - .75 * sp
+                P.stroke([tp((xl, hy - 1.4 * sp)), tp((xl, hy + .45 * sp))], .18 * sp, rng, 'flat', .02)
+                P.stroke([tp((xr, hy - .45 * sp)), tp((xr, hy + 1.4 * sp))], .18 * sp, rng, 'flat', .02)
+                for oy in (-.45 * sp, .45 * sp):
+                    P.stroke([tp((xl, hy + oy + .15 * sp)), tp((xr, hy + oy - .15 * sp))], .3 * sp, rng, 'flat', .02)
+                r = fitz.Rect(xl - .1 * sp, hy - 1.5 * sp, xr + .1 * sp, hy + 1.5 * sp)
+            box = r
         elif k in ('dynamic', 'text', 'glasses'):
             txt = m.get('text', '')
             dyn = k == 'dynamic' or txt.strip() in DYN
@@ -685,7 +753,10 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             h = size * (0.8 if dyn else 0.9) if k != 'glasses' else 2.0 * sp
             above = m.get('place', 'below' if has_dyn else 'above') == 'above'
             x0 = x - (.4 * sp if dyn else .3 * sp)
-            if above:
+            if m.get('xy') or m.get('id') in erased_at:  # exactly where the pencil it re-inks was
+                cx_, cy_ = m['xy'] if m.get('xy') else erased_at[m['id']][:2]
+                r = fitz.Rect(cx_ - w / 2, cy_ - h / 2, cx_ + w / 2, cy_ + h / 2)
+            elif above:
                 y_base = top - 1.2 * sp
                 r = fitz.Rect(x0, y_base - h, x0 + w, y_base)
                 if head is not None:
