@@ -34,7 +34,7 @@ Kinds:
 Every placed mark avoids the printed ink and the marks already placed; where it ended up is written to
 --placed (page rectangles), for the review app and the reviewers.
 """
-import json
+import re, json
 import math
 import os
 import sys
@@ -774,9 +774,13 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             size = m.get('size', 1.0) * (2.8 if dyn else 2.5) * sp
             w = text_width(txt, size, dyn) if k != 'glasses' else 5.2 * sp
             h = size * (0.8 if dyn else 0.9) if k != 'glasses' else 2.0 * sp
-            above = m.get('place', 'below' if has_dyn else 'above') == 'above'
+            # tempo and conducting words (♩=, "in 2", Allegro, rit., Tempo ...) always sit above the staff
+            tempo = bool(re.search(r'[\u2669\u266a]|^in [1-6]\b|^slow [1-6]\b|\b(tempo|allegro|andante|adagio|moderato|presto|vivo|lento|largo|animando|accel|rit|rall|a tempo|meno|pi\u00f9|piu|poco)\b', txt.strip(), re.I))
+            above = m.get('place', 'below' if has_dyn and not tempo else 'above') == 'above'
             x0 = x - (.4 * sp if dyn else .3 * sp)
-            if m.get('xy') or m.get('id') in erased_at:  # exactly where the pencil it re-inks was
+            if not m.get('xy') and m.get('id') in erased_at and (tempo or 'place' in m):
+                x0 = erased_at[m['id']][0] - w / 2     # where the pencil was across, but on its proper side of the staff
+            if m.get('xy') or (m.get('id') in erased_at and not (tempo or 'place' in m)):  # exactly where the pencil it re-inks was
                 cx_, cy_ = m['xy'] if m.get('xy') else erased_at[m['id']][:2]
                 r = fitz.Rect(cx_ - w / 2, cy_ - h / 2, cx_ + w / 2, cy_ + h / 2)
             elif above:

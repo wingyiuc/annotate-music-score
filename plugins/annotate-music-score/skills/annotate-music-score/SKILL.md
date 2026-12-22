@@ -70,10 +70,18 @@ drills, the three-lens review and the judge, and the two-level comment flow.
    - It **refuses to start** without `app_bars.json` or with an empty one.
    - It shows a **red banner** to the player when the pointer is stale (page images newer than
      `app_bars.json`) or leaves part pages without bars.
-5. **Check.** `curl http://127.0.0.1:PORT/health` must return `"ok": true` with no warnings. Then
+5. **Visual review of every page (mandatory, before the player is asked to look again).** Visual
+   reviewer agents look at *every page* of the marked PDF in zoomed strips (>=200 dpi), plus a
+   before/after crop of every mark, and check: no mark covers or crowds a note, stem, beam, slur or
+   other print (accidentals above their note, tempo/conducting words above the staff); erasing removed
+   no printed ink (compare with the unmarked PDF: black ink that turned white is damage); no grey
+   ghost of re-inked pencil next to its pen mark; no marks overlapping each other or cut off. Fix
+   everything they find, rebuild, and re-review the changed pages until clean. Never hand over with
+   an unreviewed page, even after a one-mark fix: a fix can damage its neighbours.
+6. **Check.** `curl http://127.0.0.1:PORT/health` must return `"ok": true` with no warnings. Then
    look at one page of each kind with the paired boxes drawn, to see that the boxes sit on the
    right bars.
-6. **Reply** with `http://127.0.0.1:PORT/?view=side-by-side` and the `/health` numbers (bars,
+7. **Reply** with `http://127.0.0.1:PORT/?view=side-by-side` and the `/health` numbers (bars,
    paired). If the check failed, say so and fix it; never hand over a red banner.
 
 ## Setup (once per machine)

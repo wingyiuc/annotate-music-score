@@ -64,6 +64,10 @@ mark becomes a pen mark that **replaces** it: the same content, with `erase_rel`
   part, against the original moved by the interval) and say in `comment` whether it agrees, is a
   courtesy reminder (already in the key or earlier in the bar), or disagrees (then status `todo`).
 - Pencilled dynamics and words: `dynamic` / `text`, as usual.
+- Tempo and conducting words (♩=, "in 2", Allegro, Tempo …) always go above the staff, even when the
+  player pencilled them below; the renderer does this by itself, keeping the pencil's position across.
+  A `place` on any mark also wins over sitting on the erased pencil. When a mark moves off its pencil,
+  check the pencil is really gone: a grey ghost beside the pen is a finding.
 Look at each result in `crop_grid.py --grey`: no pencil left, no print lost.
 
 Spanners (`hairpin`, `line`) stop at the end of a staff; for one that runs over a line break, give a
