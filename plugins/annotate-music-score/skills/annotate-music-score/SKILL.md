@@ -223,8 +223,9 @@ back**: it goes back to level 1. An archived box can be reopened from the archiv
 few level-2 boxes:
 - Keys: **N**/**P** jump to the next/previous fixed box, turning the page to it; **R** resolves the
   open box and opens the next one; **Esc** closes it. While the cursor is in the comment field,
-  letters type into it, so tell the player: **⌘↵** (Ctrl+Enter) resolves and moves on from anywhere,
-  and **Esc** leaves the field so the letter keys work again.
+  letters type into it, so tell the player: **⌘↵** (Ctrl+Enter) posts the comment, **⌘⇧↵**
+  (Ctrl+Shift+Enter) resolves and moves on, both from anywhere, and **Esc** leaves the field so the
+  letter keys work again. Hovering any button shows its shortcut.
 - **✓ Resolve fixed on this page** resolves every fixed box on the part page in view;
   **✓ Resolve all fixed** resolves every one. Both ask to confirm first, and both archive, so any
   box can still be reopened.
