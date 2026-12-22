@@ -497,6 +497,31 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             x1_, y1_ = max(f[2] for f in found), max(f[3] for f in found)
             erased_at[m.get('id')] = ((x0_ + x1_) / 2, (y0_ + y1_) / 2, x1_ - x0_, y1_ - y0_)
 
+    # "clean": [{"page": p, "rect": [x0, y0, x1, y1]}] in page points: faint pencil ghosts a reviewer
+    # found (left beside a re-ink that moved, or never re-inked). Only blobs with no black core are
+    # removed, so printed ink (always black at its centre) is never touched, whatever the box holds.
+    for c in spec.get('clean', []):
+        pg = G.d[c['page'] - 1]; z = 300 / 72
+        rr = (fitz.Rect(c['rect']) + (-3, -3, 3, 3)) & pg.rect
+        pix = pg.get_pixmap(dpi=300, clip=rr, colorspace=fitz.csGRAY)
+        g = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width).copy()
+        if c.get('whiten'):  # lift a highlighter wash: every pixel lighter than the level turns white, print stays
+            lift = g > c['whiten']
+            if c['whiten'] < 100 and not c.get('lines_too'):   # a full wipe still keeps staff lines: dark rows
+                rows = (g < 200).mean(1) > .6                   # running right across the box
+                lift[ndimage.binary_dilation(rows, iterations=1)] = False
+            g[lift] = 255
+            pg.insert_image(rr, pixmap=fitz.Pixmap(fitz.csGRAY, pix.width, pix.height, g.tobytes(), False)); continue
+        inside = np.zeros_like(g, bool)
+        inside[int(3 * z):int((rr.height - 3) * z), int(3 * z):int((rr.width - 3) * z)] = True
+        lab, n = ndimage.label(g < c.get('ink', 246), structure=np.ones((3, 3)))   # ghosts are fainter than live pencil
+        dark = set(np.unique(lab[g < c.get('core', 120)])) - {0}
+        gone = np.isin(lab, [i for i in range(1, n + 1) if i not in dark]) & inside
+        if not gone.any():
+            problems.append(f"clean p{c['page']} {c['rect']}: no faint pencil there"); continue
+        g[ndimage.binary_dilation(gone, iterations=1) & (g >= c.get('core', 120))] = 255
+        pg.insert_image(rr, pixmap=fitz.Pixmap(fitz.csGRAY, pix.width, pix.height, g.tobytes(), False))
+
     # small signs first (they sit closest to the notes), then words, then spanners and rings
     order = {'highlight': -1, 'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
              'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6}
@@ -737,7 +762,10 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             sign = m.get('sign', 'flat')
             xr = hx - .95 * sp                      # right edge: clear of the head (half-width ~.65 sp)
             sp0, sp = sp, sp * m.get('size', 1.25)   # a re-inked fix should be easy to see: a little larger than print
-            if m.get('place') == 'above':           # over the note, clear of the staff, so it never hides the head
+            if m.get('xy'):                         # the sign's centre, where the reviewer found room
+                half = {'flat': .43, 'sharp': .55}.get(sign, .38)
+                xr = m['xy'][0] + half * sp; hy = m['xy'][1] + (.65 * sp if sign == 'flat' else 0)
+            elif m.get('place') == 'above':           # over the note, clear of the staff, so it never hides the head
                 half, below = {'flat': (.43, .7), 'sharp': (.55, 1.5)}.get(sign, (.38, 1.5))
                 xr = hx + half * sp
                 hy = min(hy - .8 * sp0, top - .6 * sp0) - below * sp
@@ -778,9 +806,9 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             tempo = bool(re.search(r'[\u2669\u266a]|^in [1-6]\b|^slow [1-6]\b|\b(tempo|allegro|andante|adagio|moderato|presto|vivo|lento|largo|animando|accel|rit|rall|a tempo|meno|pi\u00f9|piu|poco)\b', txt.strip(), re.I))
             above = m.get('place', 'below' if has_dyn and not tempo else 'above') == 'above'
             x0 = x - (.4 * sp if dyn else .3 * sp)
-            if not m.get('xy') and m.get('id') in erased_at and (tempo or 'place' in m):
+            if not m.get('xy') and m.get('id') in erased_at and (tempo or 'place' in m) and m.get('anchor') != 'bar':
                 x0 = erased_at[m['id']][0] - w / 2     # where the pencil was across, but on its proper side of the staff
-            if m.get('xy') or (m.get('id') in erased_at and not (tempo or 'place' in m)):  # exactly where the pencil it re-inks was
+            if m.get('xy') or (m.get('id') in erased_at and not (tempo or 'place' in m) and m.get('anchor') != 'bar'):  # exactly where the pencil it re-inks was
                 cx_, cy_ = m['xy'] if m.get('xy') else erased_at[m['id']][:2]
                 r = fitz.Rect(cx_ - w / 2, cy_ - h / 2, cx_ + w / 2, cy_ + h / 2)
             elif above:
