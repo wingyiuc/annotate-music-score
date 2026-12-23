@@ -542,6 +542,8 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
         tp = lambda q: G.to_page(pno, q[0] + m.get('dx', 0) + pin.get('dx', 0), q[1] + m.get('dy', 0) + pin.get('dy', 0))
         rng = rng_for(m.get('id'), m['kind'], m['mvt'], m['bar'])
         k = m['kind']
+        if k == 'erase_only':   # pencil to remove with nothing drawn (its meaning moved into another mark)
+            continue
         box = None
         if k in SMALL or k in ('breath', 'cut'):
             # Articulations go on the note-head side, opposite the stem: stem down -> above the note,
