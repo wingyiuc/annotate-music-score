@@ -815,6 +815,14 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
             if m.get('xy') or (m.get('id') in erased_at and not (tempo or 'place' in m) and m.get('anchor') != 'bar'):  # exactly where the pencil it re-inks was
                 cx_, cy_ = m['xy'] if m.get('xy') else erased_at[m['id']][:2]
                 r = fitz.Rect(cx_ - w / 2, cy_ - h / 2, cx_ + w / 2, cy_ + h / 2)
+            elif above and head is not None and re.fullmatch(r'[A-G][♯♭♮]?([–-][A-G][♯♭♮]?)?', txt.strip()):
+                # a note-name fix ("A♯", "B♮–A♯"): centred over its own note head, just clear of the staff
+                # (or of the head, when it sits above the staff), so it is read with that note
+                hx_, hy_, top_ = seen_head(G, pno, head, top, sp)   # from the page itself: the bar map can be a few points out
+                x0 = hx_ - w / 2 if '–' not in txt and '-' not in txt else hx_ - .3 * sp
+                y_base = min(top_ - .5 * sp, hy_ - 1.1 * sp)
+                r = fitz.Rect(x0, y_base - h, x0 + w, y_base)
+                if os.environ.get('RM_DEBUG'): print('NOTE-NAME', m.get('id'), head, top, r)
             elif above:
                 y_base = top - 1.2 * sp
                 r = fitz.Rect(x0, y_base - h, x0 + w, y_base)
@@ -919,6 +927,27 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
     print(f'{len(checks)} articulation checks failed' if checks else 'articulation checks: all marks at their note heads, opposite the stem, clear of print')
     return placed, problems
 
+
+
+def seen_head(G, pno, head, top, sp):
+    """The note head and the staff's top line as printed near a mapped head (page points): the darkest
+    compact blob within 1.5 spaces of it once staff lines and stems are thinned away, and the topmost
+    long dark row within 1.5 spaces of the mapped top line. Falls back to the mapped values."""
+    pg = G.d[pno - 1]; z = 300 / 72
+    clip = fitz.Rect(head[0] - 3 * sp, min(top, head[1]) - 2 * sp, head[0] + 3 * sp, max(top, head[1]) + 2 * sp) & pg.rect
+    pix = pg.get_pixmap(dpi=300, clip=clip, colorspace=fitz.csGRAY)
+    g = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width) < 110
+    rows = g.mean(1) > .6
+    ty = [i for i in range(len(rows)) if rows[i] and abs(clip.y0 + i / z - top) < 1.5 * sp]
+    top2 = clip.y0 + ty[0] / z if ty else top
+    core = ndimage.binary_opening(g, structure=np.ones((int(.45 * sp * z), int(.45 * sp * z))))
+    lab, n = ndimage.label(core); best = None
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        cy, cx = ((sl[0].start + sl[0].stop) / 2) / z + clip.y0, ((sl[1].start + sl[1].stop) / 2) / z + clip.x0
+        d = math.hypot(cx - head[0], cy - head[1])
+        if d < 1.6 * sp and (best is None or d < best[0]):
+            best = (d, cx, cy)
+    return (best[1], best[2], top2) if best else (head[0], head[1], top2)
 
 if __name__ == '__main__':
     a = sys.argv[1:]
