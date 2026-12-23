@@ -171,6 +171,20 @@ for k, v in boxes.items():
     if k not in keep and k not in archived:  # never bring back what the player resolved
         keep[k] = v
 keep = dict(sorted(keep.items(), key=lambda kv: (kv[1]['doc'] != 'part', kv[1]['page'], round(kv[1]['box'][1], 2), kv[1]['box'][0])))  # the app lists them in this order
-json.dump(keep, open(path, 'w'), indent=2, ensure_ascii=False)
+port = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--port=')), None)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ann_api import up, put, delete, rows
+if port and up(port):  # the player may be posting right now: send only what changed, one by one, via the server
+    live = rows(port)
+    for k, v in keep.items():
+        if k not in live and k in cur and k not in boxes:
+            continue                      # the player deleted it meanwhile
+        if live.get(k) != v and (k not in live or (k in mine and k in boxes and live[k].get('status') != 'todo' and not live[k].get('comment'))):
+            put(port, k, v)               # new box, or a box of ours the player has not touched
+    for k in live:
+        if k in mine and k not in keep:
+            delete(port, k)
+else:
+    json.dump(keep, open(path, 'w'), indent=2, ensure_ascii=False)
 print(f"{sum(1 for v in boxes.values() if not v['note'].startswith('Not marked'))} boxes round marks, "
       f"{sum(1 for v in boxes.values() if v['note'].startswith('Not marked'))} for unmarked instructions -> {path}")

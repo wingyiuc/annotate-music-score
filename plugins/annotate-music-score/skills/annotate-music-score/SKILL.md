@@ -67,6 +67,12 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 2. **Pages.** Render the current pages into `WORKDIR/part/` (and `score/`).
 3. **Pointer.** Run `app_bars.py` *after* the pages, every time; a rebuild makes the old one stale.
 4. **Server.** Start `app/server.py WORKDIR PORT` once and keep it running; it reloads itself.
+   - The player may be commenting while you work. **Never write `annotations.json` directly while
+     the server runs**: change comments with `scripts/ann_api.py` (one comment at a time, through the
+     server's lock, like the browser), and pass `--port=PORT` to `review_boxes.py` so it does the
+     same. A direct write can silently drop a comment the player just posted.
+   - Never re-lay out pages while the player is reviewing unless they asked: their open boxes would
+     no longer sit on the music. Mend locally instead (as with words cut at a page break).
    - It **refuses to start** without `app_bars.json` or with an empty one.
    - It shows a **red banner** to the player when the pointer is stale (page images newer than
      `app_bars.json`) or leaves part pages without bars.
