@@ -80,6 +80,9 @@ def pointer_status():
         warn.append(f'part pages with no bars: {missing}')
     if stale:
         warn.append('page images are newer than app_bars.json: rerun app_bars.py after every rebuild')
+    unnamed = sorted({r[2] for r in rows if len(r) > 8 and r[2] and not r[8]})
+    if unnamed:
+        warn.append(f"the player's staff is not named on score pages {unnamed}: add it to score_staves.json, rerun app_bars.py")
     return {'ok': not warn, 'bars': len(rows), 'paired': paired, 'part_pages': n, 'warnings': warn}
 
 

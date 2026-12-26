@@ -25,9 +25,18 @@ bar, and `spans_staves` (marks through several staves are usually meant for ever
 (grey) marks can't be separated from print by colour, so for a pencil-marked score the agents
 read the crops instead.
 
-Have an agent name the instrument staves of each system (`{"page": 4, "system": 0, "staff": 2,
-"name": "Clarinet"}` in `W/score_staves.json`). This is the player's staff, and the ones around it
-matter for the vertical lens.
+Have an agent name the instrument staves of each system in `W/score_staves.json`, and mark the
+player's own staff with `"player": true`:
+```json
+[{"page": 4, "system": 0, "staff": 2, "name": "Clarinet", "player": true}]
+```
+`staff` is the S number on the score overlay. **Every system of every page needs its player entry**:
+the review app's pointer boxes that staff, and `app_bars.py` prints a `CHECK` line (and `/health`
+fails) for pages without one. Don't assume the same position throughout: scores drop resting
+instruments, and the detector sometimes merges or misses a staff. Check the clef, key signature and
+label of each system by eye. Where the player's staff has no S box of its own, add `"top"`: the y of
+its top line, in points, in the frame of `score_bars.json`. The staves around it matter for the
+vertical lens.
 
 ## 3. Turn marks into marks.json — fan out by movement
 

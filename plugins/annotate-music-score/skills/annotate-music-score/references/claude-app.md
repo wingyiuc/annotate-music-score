@@ -37,7 +37,8 @@ $PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/ref.pdf $W/ref_ba
 $PY $SK/build_artifact.py $W --title "<Piece>, <instrument>" --part-name "New part" --ref $W/ref.pdf --ref-name "Pencil copy" --extra $W/notes_extra.json
 ```
 `ref.pdf` is whatever the player should compare with: the conductor's score or the older part, with
-its own bar map (`score.pdf` and its files in score mode). With no reference, use the short form
+its own bar map (`score.pdf` and its files in score mode, with `$W/score_staves.json` naming the
+player's staff in every system, so the page shows that staff and not the whole system). With no reference, use the short form
 `app_bars.py part.pdf bars.json barmap.json $W` and leave out `--ref`.
 
 The notes come from `marks.json`, one per source instruction and bar. Add to a mark:

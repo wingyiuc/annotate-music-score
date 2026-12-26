@@ -235,7 +235,8 @@ This section is the local app. In the Claude app: [references/claude-app.md](ref
 $PY $SK/render_pages.py $W/annotated.pdf $W/part
 echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
 $PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W   # the bar pointer (every mode)
-# score mode: the marked score beside the part, with bars linked
+# score mode: the marked score beside the part, with bars linked. Needs $W/score_staves.json, which
+# names the player's staff in every system (mode-score.md step 2)
 $PY $SK/render_pages.py $W/score.pdf $W/score
 $PY $SK/app_bars.py $W/part.pdf $W/bars.json $W/barmap.json $W/score.pdf $W/score_bars.json $W/score_barmap.json $W
 ```
@@ -248,11 +249,13 @@ In score mode the app shows the conductor's score and the part **side by side, l
 pointer** (the **Follow pointer** button, on by default). `app_bars.json` pairs every part bar
 with its score bar, matched by movement and number.
 - Hover a bar in either pane: the other pane turns to that bar's page and boxes the same bar, with a
-  red line at the same point in the bar. On the score the box spans the whole system. Both panes
+  red line at the same point in the bar. On the score the box sits on **the player's own staff**, never
+  the whole system (the mouse may be anywhere in the system). Both panes
   show "<movement> · bar <n>".
 - Click a comment box: the other pane points at the bar or bars it covers.
 - Inside a multi-bar rest in the part, the pointer steps through its bars.
-Check it once after setting up: hover a bar on each side.
+Check it once after setting up: hover a bar on each side. On the score, look at the box on every system
+whose staff count is unusual: it must sit on the player's instrument.
 ```bash
 $PY <skill>/app/server.py $W 18770        # http://127.0.0.1:18770/?view=side-by-side
 ```
@@ -307,6 +310,7 @@ later agent. It is what makes the next 100 decisions match the first five.
 | `bars.json` | detect_bars.py | staves and barlines as detected |
 | `notes_*.json` | bar-map agents | corrections and printed numbers per staff |
 | `barmap.json` | build_barmap.py | every bar's movement and number, corrected barlines |
+| `score_staves.json` | you or an agent (score mode) | which staff of each score system is the player's |
 | `marks.json` | mark agents (+ judge) | every mark, with its source |
 | `annotated.pdf` | render_marks.py | the deliverable |
 | `placed.json` | render_marks.py | where each mark went (review app, reviewers) |

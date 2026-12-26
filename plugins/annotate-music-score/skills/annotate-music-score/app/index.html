@@ -85,19 +85,20 @@ document.addEventListener('keydown',e=>{const t=e.target,typing=t.tagName==='TEX
 (()=>{const M=/Mac|iP/.test(navigator.platform)?'⌘':'Ctrl+',S=M==='⌘'?'⇧':'Shift+',t={done:'Post comment ('+M+'↵)',remove:'Resolve and open the next fixed box (R, or '+M+S+'↵ while typing)',reopen:'Send back to Claude: type what is wrong, then '+M+'↵',close:'Close (Esc)',bulkpage:'Resolve every green (fixed) box on the part page in view',bulkall:'Resolve every green (fixed) box in the whole part'};for(const[id,v]of Object.entries(t))if($(id))$(id).title=v;if(M!=='⌘')$('keys').innerHTML=$('keys').innerHTML.replaceAll('⌘⇧','Ctrl+Shift+').replaceAll('⌘','Ctrl+')})();
 (async()=>{try{try{const v=await(await fetch('/version')).json();IMG_VERSION=v.img;annVer=v.ann}catch{}const r=await fetch('/annotations');if(!r.ok)throw Error();rows=await r.json();drafts=JSON.parse(localStorage.getItem(storeKey)||'{}');Object.entries(drafts).forEach(([id,a])=>{if(a&&!a.resolved)rows[id]=a;else delete rows[id]});ready=true;const a=location.hash.match(/score-(\d+)/),b=location.hash.match(/part-(\d+)/);panes.score=new Pane('score',a?+a[1]:3);panes.part=new Pane('part',b?+b[1]:1);for(const p of Object.values(panes))p.go(p.page);await loadArchive();list();initHover();status();if(Object.keys(drafts).length)flush()}catch{$('status').textContent='Could not load saved comments. Reload to retry.'}})();
 // ---- Bar-linked hover pointer ----
-const BARS=__BARS__.map(([mvt,bar,sp,sb,pp,pb,rest,k])=>({mvt,bar,score:sp?{page:sp,box:sb}:null,part:pp?{page:pp,box:pb}:null,rest,k}));
+const BARS=__BARS__.map(([mvt,bar,sp,sb,pp,pb,rest,k,mine])=>({mvt,bar,score:sp?{page:sp,box:sb,mine}:null,part:pp?{page:pp,box:pb}:null,rest,k}));
 const MV=['','I','II','III','IV'];let follow=true,hoverRaf=0;
+const barBox=(r,doc)=>{const s=r[doc];if(s.mine)return s.mine;const [x,y,w,h]=s.box;return h<.08?[x,y-h*.3,w,h*1.6]:s.box}; // drawn box: the player's staff in a score
 function barAt(doc,page,x,y){let best=null,bd=1e9;for(const r of BARS){const s=r[doc];if(!s||s.page!==page)continue;const [bx,by,bw,bh]=s.box;
  const dx=x<bx?bx-x:x>bx+bw?x-bx-bw:0,dy=y<by?by-y:y>by+bh?y-by-bh:0,d=dx*3+dy;if(d<bd){bd=d;best=r}}return bd<0.06?best:null}
 function hoverLayer(p){if(!p.hl){p.hl=document.createElement('div');p.hl.className='hoverlayer';p.sheet.append(p.hl)}return p.hl}
 function paint(p,r,fx,own){const L=hoverLayer(p);L.replaceChildren();if(!r)whereTag(p).textContent='';p.hoverTarget=r?{r,fx,own}:null;if(!r||!p.loaded||!r[p.doc]||r[p.doc].page!==p.page)return;
- let [bx,by,bw,bh]=r[p.doc].box,f=fx;if(bh<.08){by-=bh*.3;bh*=1.6}if(p.doc==='part'&&r.rest>1){f=null}
+ let [bx,by,bw,bh]=barBox(r,p.doc),f=fx;if(p.doc==='part'&&r.rest>1){f=null}
  const box=document.createElement('div');box.className='hbox'+(own?' own':'');placement(box,[bx,by,bw,bh]);L.append(box);
  if(f!=null&&!own){const ln=document.createElement('div');ln.className='hline';placement(ln,[bx+bw*f,by,0,bh]);L.append(ln)}
  const label=(MV[r.mvt]?'Mvt '+MV[r.mvt]:r.mvt)+' · bar '+r.bar+(r.rest>1?' (rest '+(r.k+1)+'/'+r.rest+')':'');whereTag(p).textContent=label;
  const tag=document.createElement('div');tag.className='htag';tag.textContent=(r.rest>1?'':'')+'bar '+r.bar;tag.style.top=by*100+'%';L.append(tag)}
 function whereTag(p){if(!p.wt){p.wt=document.createElement('span');p.wt.className='hwhere';p.root.querySelector('.bar h2').after(p.wt)}return p.wt}
-function ensureVisible(p,r){if(!r[p.doc])return;const [bx,by,bw,bh]=r[p.doc].box,W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer;
+function ensureVisible(p,r){if(!r[p.doc])return;const [bx,by,bw,bh]=barBox(r,p.doc),W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer;
  const cx=(bx+bw/2)*W,cy=(by+bh/2)*H,l=v.scrollLeft,t=v.scrollTop;
  if(cy<t+40||cy>t+v.clientHeight-40||cx<l+20||cx>l+v.clientWidth-20)v.scrollTo({left:cx-v.clientWidth/2,top:cy-v.clientHeight/2,behavior:'smooth'})}
 function hoverFrom(p,e){if(selected||!$('editor').hidden)return;const other=panes[p.doc==='score'?'part':'score'];let [x,y]=p.coords(e),r=barAt(p.doc,p.page,x,y);
@@ -112,7 +113,7 @@ function pointTo(id){const a=rows[id];if(!a||!panes.score||!counts.score)return;
  if(!hits.length){const r=barAt(a.doc,a.page,x+w/2,y+h/2);if(r)hits=[r]}if(!hits.length)return;
  const pg=hits[0][other.doc].page;hits=hits.filter(r=>r[other.doc].page===pg);const r0=hits[0];
  if(other.page!==pg){other.go(pg);other.followTo=r0}
- const draw=()=>{paint(other,r0,null,false);const L=hoverLayer(other);for(const r of hits.slice(1)){const [bx,by,bw,bh]=r[other.doc].box;const d=document.createElement('div');d.className='hbox';placement(d,bh<.08?[bx,by-bh*.3,bw,bh*1.6]:[bx,by,bw,bh]);L.append(d)}
+ const draw=()=>{paint(other,r0,null,false);const L=hoverLayer(other);for(const r of hits.slice(1)){const d=document.createElement('div');d.className='hbox';placement(d,barBox(r,other.doc));L.append(d)}
   if(hits.length>1){const l=hits[hits.length-1];whereTag(other).textContent=(MV[r0.mvt]?'Mvt '+MV[r0.mvt]:r0.mvt)+' · bars '+r0.bar+'–'+l.bar;L.querySelector('.htag').textContent='bars '+r0.bar+'–'+l.bar}};
  other.pointDraw=draw;if(other.loaded&&other.page===pg){draw();ensureVisible(other,r0)}}
 function initHover(){for(const p of Object.values(panes)){

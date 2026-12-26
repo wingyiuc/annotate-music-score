@@ -66,7 +66,7 @@ const say=t=>$('msg').textContent=t||'';
 const live=()=>[...notes.values()].filter(n=>n.status!=='resolved').sort((a,b)=>(a.order??999)-(b.order??999)||String(a.at).localeCompare(String(b.at)));
 const find=(m,b)=>bars.find(r=>r[0]===m&&String(r[1])===String(b));
 const where=(r,d)=>d==='part'?{p:r[4],b:r[5]}:{p:r[2],b:r[3]};
-const slice=(r,d)=>{const {p,b}=where(r,d);return{p,b}};
+const slice=(r,d)=>d==='ref'&&r[8]?{p:r[2],b:r[8]}:where(r,d); // drawn box: the player's staff in a score
 const pct=(e,b)=>{e.style.left=b[0]*100+'%';e.style.top=b[1]*100+'%';e.style.width=b[2]*100+'%';e.style.height=b[3]*100+'%'};
 
 function drawPages(){const s=$('stage');s.replaceChildren();
