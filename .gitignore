@@ -1,7 +1,28 @@
 # never commit music: scores and parts are usually under copyright, conductors' notes are theirs
-*.pdf
-*.png
-*.jpg
+# drop files in input/, collect results from output/: everything in them is ignored, whatever the type
+/input/*
+!/input/.gitkeep
+/output/*
+!/output/.gitkeep
 work/
+
+# and in case a score lands anywhere else
+*.[pP][dD][fF]
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[hH][eE][iI][cC]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.musicxml
+*.mxl
+*.mscz
+*.sib
+*.musx
+*.mid
+
+# build output
+*.skill
 __pycache__/
 .venv/
+.DS_Store

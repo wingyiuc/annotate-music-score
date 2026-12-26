@@ -74,7 +74,7 @@ class Geometry:
             if best is None or score > best[0]:
                 best = (score, y)
             y += 0.25
-        t = best[1]
+        t = best[1] if best else (s['top'] + s['bot']) / 2 - 2 * sp  # a slanted scan can leave a band too thin to search
         return t, t + 4 * sp, sp
 
     # ---- pixels -------------------------------------------------------------------------------

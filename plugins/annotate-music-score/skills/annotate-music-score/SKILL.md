@@ -1,15 +1,28 @@
 ---
 name: annotate-music-score
-description: Put rehearsal markings onto a musician's part PDF in clean pen-style handwriting — copied from a conductor's marked-up score, from a conductor's written notes (email, rehearsal list), or from the player's own requests — then review them bar by bar, across the orchestra and for whole-piece instructions with a fan-out of reviewer agents, and hand back a playable PDF plus a local review app for the player's comments. Use when someone wants marks, bowings, dynamics, accents, breaths, cuts, "circle the pp", tempo/conducting notes ("in 1"), or conductor's comments added to a part, or wants a marked score transferred onto their part.
+description: Put rehearsal markings onto a musician's part PDF in clean pen-style handwriting, copied from a conductor's marked-up score, a conductor's written notes (email, rehearsal list), an older pencilled part, or the player's own requests; reset passages for another instrument key (a part "in A" for a B-flat clarinet); check the result bar by bar and hand back a playable PDF plus a review page for comments, as a private artifact in the Claude app (phone too) or a local app in Claude Code. Use when someone wants marks, bowings, dynamics, accents, breaths, cuts, "circle the pp", tempo/conducting notes ("in 1") or conductor's comments added to a part, wants a marked score or old pencil markings transferred onto a part, or wants a part transposed for their instrument.
 ---
 
 # Annotate a music part
 
 The output is the player's **own part**, untouched, with markings added the way a careful player
 would pencil them in: in the right bar, on the right note, clear of the printed ink, in a neat
-handwriting style. Nothing is retyped or re-engraved.
+handwriting style. Nothing is retyped or re-engraved, except a passage the player asks to have in
+another instrument key ([references/transpose.md](references/transpose.md)).
 
-Three ways in. They can be combined: a conductor often marks the score *and* sends notes. Then
+## Where are you running?
+
+| | Claude Code on the player's computer | the Claude app (web, phone, desktop), or any cloud session |
+|---|---|---|
+| can the player open `127.0.0.1` here? | yes | **no** |
+| review page | `app/server.py` | a private artifact, made with `build_artifact.py` |
+| agents | fan out as described | only if you can launch them; otherwise do the passes yourself, in turn |
+| read | this file | this file, with **[references/claude-app.md](references/claude-app.md)** for setup, hand-over and comments |
+
+If you aren't sure, treat it as the Claude app. Where this file says "agent", "server" or "review
+app", claude-app.md says what to do there instead.
+
+Four ways in. They can be combined: a conductor often marks the score *and* sends notes. Then
 run both mode steps into the same `marks.json`, and let the vertical lens and the judge remove
 duplicates.
 
@@ -17,6 +30,7 @@ duplicates.
 |---|---|---|
 | **score → part** | the conductor's marked full score (PDF) + the part | [references/mode-score.md](references/mode-score.md) |
 | **notes → part** | the conductor's written notes (pasted text, email, PDF) + the part | [references/mode-notes.md](references/mode-notes.md) |
+| **old part → part** | an older part with the player's pencil, often another edition + the clean part | [references/mode-pencil.md](references/mode-pencil.md) |
 | **self** | the player says what they want marked | [references/mode-self.md](references/mode-self.md) |
 
 ### What differs between the ways in, and what is shared
@@ -29,6 +43,9 @@ duplicates.
 | vertical lens | the same bar across every staff of the score | every note addressed to a group the player belongs to | only if the request mentions others |
 | review app | part and score side by side, "Follow pointer" links bars (`app_bars.py`) | part only, each box quoting the note | part only |
 
+**Old part → part** works like score → part, with the old part in the score's place: both are
+mapped, `why` says where the pencil is, and the review page shows the two bar by bar.
+
 Shared by all of them: `marks.json`, the renderer, notation rather than words, the highlighter for
 drills, the three-lens review and the judge, and the two-level comment flow.
 
@@ -36,7 +53,9 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 
 - **Never publish, upload or commit the music or the notes.** Printed parts and scores are usually
   under copyright even when the composer isn't, and a conductor's markings and notes are their own
-  work. Keep everything in a work folder on the user's machine.
+  work. Keep everything in a work folder. The one exception: in the Claude app, with the player's
+  yes, the page images go into an artifact that is private to them. Never share it, and offer to
+  delete it at the end.
 - Never change the original PDF. Work on a normalised copy; every render starts from it.
 - All marks live in one `marks.json` (spec: [references/marks.md](references/marks.md)). To change a
   mark, edit `marks.json` and re-render; never hand-edit the output PDF.
@@ -53,12 +72,18 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 - Write marks the way players do: short (`SUB. pp`, `in 1`, `short!`), at the point where they
   act, and only what changes what they play or watch for. See
   [references/conventions.md](references/conventions.md).
-- **Every update ends with a live preview link, with the bar pointer working.** This applies to
+- **Never guess at the source.** A digit you can't read, a letter you don't understand or two editions
+  that disagree is a question for the player, not a decision.
+- **Every update ends with a live preview link, with the bar pointer working.** (In the Claude app the
+  link is the artifact.) This applies to
   any job on the player's music (marks, a draft, a reassembled or cleaned part), not only the
   marking workflow. A file path alone is not a hand-over: the player reviews and comments in the
   app. Follow **Hand over** below every time; it is not optional and has no shortcut.
 
 ## Hand over (after every update, every job)
+
+Steps 1–3 and 5 apply everywhere. Steps 4, 6 and 7 are for the local app; in the Claude app follow
+[references/claude-app.md](references/claude-app.md) instead.
 
 1. **Bar map.** Every PDF shown in the app (the part and, if there is one, the score or reference)
    has a `barmap.json` made by the bar-mapping agents (Workflow step 2). For a part assembled from
@@ -95,10 +120,18 @@ drills, the three-lens review and the judge, and the two-level comment flow.
 ```bash
 python3 -m venv ~/.annotate-music-score/venv
 ~/.annotate-music-score/venv/bin/pip install pymupdf numpy scipy pillow
-bash scripts/get_fonts.sh        # Petaluma Script handwriting font (SIL Open Font License)
+# the handwriting font (Petaluma Script, SIL Open Font License) is in fonts/; scripts/get_fonts.sh fetches it if missing
 ```
 `PY=~/.annotate-music-score/venv/bin/python`, `SK=<this skill's folder>/scripts`, and a work folder
-`W` outside any git repository, e.g. `~/annotate/<piece>-<instrument>/`.
+`W`:
+
+- **Working in a clone of this skill's repository** (the current folder has `input/` and `output/`): the
+  player drops files in `input/` and collects results from `output/`. Read the part, score and notes from
+  `input/` (list it if they don't name a file; ask if it isn't clear which is which), use
+  `W=work/<piece>-<instrument>/`, and copy the finished PDF to `output/<piece>-<instrument>.pdf` after
+  every render you hand over. Never change or delete anything in `input/`. All three folders are
+  git-ignored: check with `git check-ignore <file>` before the first write, and never `git add -f` there.
+- **Anywhere else:** a folder outside any git repository, e.g. `~/annotate/<piece>-<instrument>/`.
 
 ## Workflow
 
@@ -196,6 +229,8 @@ findings.**
 
 ### 6. Hand over and take comments
 
+This section is the local app. In the Claude app: [references/claude-app.md](references/claude-app.md).
+
 ```bash
 $PY $SK/render_pages.py $W/annotated.pdf $W/part
 echo '{"title": "<Piece> · <Instrument> annotations", "part": "<Instrument>"}' > $W/app.json
@@ -276,4 +311,5 @@ later agent. It is what makes the next 100 decisions match the first five.
 | `annotated.pdf` | render_marks.py | the deliverable |
 | `placed.json` | render_marks.py | where each mark went (review app, reviewers) |
 | `annotations.json` | review app | the player's comments |
+| `site/`, `notes_ops_*.json` | build_artifact.py | the artifact's files and notes (Claude app) |
 | `rules.md` | you | the player's preferences, one per line |

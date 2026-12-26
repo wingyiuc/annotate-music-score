@@ -524,7 +524,7 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
 
     # small signs first (they sit closest to the notes), then words, then spanners and rings
     order = {'highlight': -1, 'staccato': 0, 'tenuto': 0, 'accent': 1, 'marcato': 1, 'fermata': 2, 'breath': 2, 'caesura': 2, 'cut': 2,
-             'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6}
+             'dynamic': 3, 'circle': 4, 'cross': 4, 'hairpin': 5, 'line': 5, 'text': 6, 'glasses': 6, 'star': 6}
     for m in sorted(spec['marks'], key=lambda m: order.get(m['kind'], 9)):
         b = G.bar(m['mvt'], m['bar'])
         if not b:
@@ -798,6 +798,19 @@ def render(part, bars_json, barmap_json, marks_json, out, placed_out=None):
                     P.stroke([tp((xl, hy + oy + .15 * sp)), tp((xr, hy + oy - .15 * sp))], .3 * sp, rng, 'flat', .02)
                 r = fitz.Rect(xl - .1 * sp, hy - 1.5 * sp, xr + .1 * sp, hy + 1.5 * sp)
             box = r
+        elif k == 'star':  # a player's practice star: in the right margin beside the staff, or at xy / note / at
+            h = 2.8 * sp * m.get('size', 1.0)
+            if m.get('xy'):
+                cx, cy = m['xy']
+            elif 'note' in m or 'at' in m:
+                r = L.spot(pno, fitz.Rect(x - h / 2, top - 1.2 * sp - h, x + h / 2, top - 1.2 * sp), -.3 * sp, 3.5 * sp, sp)
+                cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
+            else:
+                cx = min(G.pages[pno]['staves'][b['staff']]['x1'] + 1.2 * sp + h / 2, G.d[pno - 1].rect.width - h / 2 - 2)
+                cy = (top + bot) / 2
+            cx, cy = cx + m.get('dx', 0), cy + m.get('dy', 0)
+            P.stroke([tp((cx + h / 2 * math.sin(i * 4 * math.pi / 5), cy - h / 2 * math.cos(i * 4 * math.pi / 5))) for i in range(6)], .24 * sp, rng, 'even', .02)
+            box = fitz.Rect(cx - h / 2, cy - h / 2, cx + h / 2, cy + h / 2)
         elif k in ('dynamic', 'text', 'glasses'):
             txt = m.get('text', '')
             dyn = k == 'dynamic' or txt.strip() in DYN

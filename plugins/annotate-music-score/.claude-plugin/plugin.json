@@ -1,7 +1,7 @@
 {
   "name": "annotate-music-score",
-  "version": "0.1.0",
-  "description": "Put rehearsal markings onto a musician's part PDF in pen-style handwriting: from a conductor's marked score, from written notes, or from the player's own requests; reviewed by a fan-out of agents (bar by bar, vertical, global) and an independent judge; with a local review app for the player's comments.",
+  "version": "0.2.0",
+  "description": "Put rehearsal markings onto a musician's part PDF in pen-style handwriting: from a conductor's marked score, from written notes, from an older pencilled part, or from the player's own requests; passages reset for another instrument key; reviewed by a fan-out of agents (bar by bar, vertical, global) and an independent judge; with a review page for the player's comments: a local app in Claude Code, a private artifact in the Claude app.",
   "author": {"name": "wingyiuc"},
   "license": "MIT",
   "keywords": ["music", "orchestra", "rehearsal", "pdf", "score", "parts", "annotation"]

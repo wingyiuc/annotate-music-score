@@ -6,7 +6,7 @@
     {
       "name": "annotate-music-score",
       "source": "./plugins/annotate-music-score",
-      "description": "Put a conductor's marks (from a marked score or written notes) or your own onto your part PDF in clean handwriting, reviewed bar by bar, across the orchestra and for whole-piece instructions.",
+      "description": "Put a conductor's marks (from a marked score or written notes), your old pencil markings, or your own onto your part PDF in clean handwriting, reviewed bar by bar, across the orchestra and for whole-piece instructions.",
       "category": "productivity"
     }
   ]

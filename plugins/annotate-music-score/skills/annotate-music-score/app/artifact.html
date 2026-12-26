@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A phone-first review page for a marked instrumental part. Tap any bar to compare the marked part with its source, approve each marking, or leave a comment on a bar. Sheet music proofing, score annotation review.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3dfe8,#1f0d1a);--card:light-dark(#fff,#2f1728);--ink:light-dark(#2b0f23,#fbeaf3);--soft:light-dark(#74506a,#cfa9c0);--plum:#5a1c49;--line:light-dark(#e2c3d3,#553045);--pen:light-dark(#1f45bf,#9db4ff);--ok:#1d7a4c;--todo:#c2570c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;overflow:hidden}
+button,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{background:var(--plum);color:#fff;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+h1{font:700 22px/1.05 Alegreya,Georgia,serif;margin:0;flex:1 1 200px}
+.seg{display:flex;flex:1 1 210px;max-width:340px;background:#00000040;border-radius:12px;padding:3px}
+.seg button{flex:1;border:0;background:none;color:#fff;white-space:nowrap;padding:0 8px}
+.seg [aria-pressed=true]{background:#fff;color:var(--plum);font-weight:700}
+#zoom{background:none;color:#fff;border-color:#ffffff70;min-width:64px}
+#view{overflow:auto;-webkit-overflow-scrolling:touch}
+#stage{width:100%;position:relative}
+.pg{position:relative;background:#fff;margin-bottom:8px;cursor:pointer}
+.pg img{display:block;width:100%;height:auto}
+.mk{position:absolute;border:1px solid var(--ok);border-radius:5px;pointer-events:none}
+.mk.todo{border-color:var(--todo)}
+.cur{position:absolute;background:#d6247a26;border:2px solid #c21b6c;border-radius:4px;pointer-events:none}
+</style></head><body>
+<header><h1>__TITLE__</h1>
+<div class="seg" id="seg" hidden><button id="bPart" aria-pressed="true">Part</button><button id="bRef" aria-pressed="false">Source</button></div>
+<button id="zoom" aria-label="Change zoom">1×</button></header>
+<main id="view"><div id="stage"></div></main>
+<style>
+#sheet{background:var(--card);border-top:3px solid var(--plum);max-height:58dvh;overflow:auto;padding:10px 14px 14px}
+.top{display:flex;gap:8px;align-items:center}.top h2{font:700 21px/1.1 Alegreya,Georgia,serif;margin:0;flex:1}
+.top button{min-width:44px;padding:0 10px}
+.cmp{display:grid;gap:6px;margin:10px 0}.cmp figure{margin:0}
+.cmp figcaption{font-size:14px;color:var(--soft)}
+.crop{position:relative;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:6px}
+.crop img{position:absolute;max-width:none;height:auto}
+.note{border-top:1px solid var(--line);padding:10px 0}.note p{margin:0 0 4px}
+.why{color:var(--pen);font-size:15px}.st{font-size:14px;font-weight:700}.st.check{color:var(--ok)}.st.todo{color:light-dark(#a84808,#ffab70)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row button{flex:1}
+.go{background:var(--plum);color:#fff;border-color:var(--plum);font-weight:700}
+textarea{width:100%;min-height:64px;font-size:17px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+label{display:block;font-weight:700;margin:8px 0 4px}
+#msg{margin:0;color:light-dark(#a01c1c,#ffb0b0);font-size:15px}
+.li{display:block;width:100%;text-align:left;padding:8px 12px;margin-top:8px;min-height:52px}.li span{display:block}
+@media(min-width:900px){body{grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}#sheet{max-height:none;border-top:0;border-left:3px solid var(--plum)}}
+</style>
+<section id="sheet" aria-live="polite">
+<div class="top"><h2 id="ttl">Tap a bar to check it</h2><button id="prev" aria-label="Previous note">‹</button><button id="next" aria-label="Next note">›</button><button id="list">List</button></div>
+<p id="msg"></p><div class="row" id="copyrow" hidden><button id="copy" type="button">Copy my notes for Claude</button></div><div id="body"></div>
+<form id="f" hidden><label for="txt">Comment on this bar</label><textarea id="txt" placeholder="What should change?"></textarea><div class="row"><button class="go" type="submit">Add comment</button></div></form>
+</section>
+<script>
+{
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const SINGLE=/*DATA*/null;
+const DOC={part:[],ref:[]},NAME={part:'Part',ref:'Source'};const LS='amsreview:'+document.title;
+const Z=[1,1.8,2.8];let z=0,doc='part',bars=[],notes=new Map(),sel=null,listing=false,db=null,reply=null,loaded=false;
+const say=t=>$('msg').textContent=t||'';
+const live=()=>[...notes.values()].filter(n=>n.status!=='resolved').sort((a,b)=>(a.order??999)-(b.order??999)||String(a.at).localeCompare(String(b.at)));
+const find=(m,b)=>bars.find(r=>r[0]===m&&String(r[1])===String(b));
+const where=(r,d)=>d==='part'?{p:r[4],b:r[5]}:{p:r[2],b:r[3]};
+const slice=(r,d)=>{const {p,b}=where(r,d);return{p,b}};
+const pct=(e,b)=>{e.style.left=b[0]*100+'%';e.style.top=b[1]*100+'%';e.style.width=b[2]*100+'%';e.style.height=b[3]*100+'%'};
+
+function drawPages(){const s=$('stage');s.replaceChildren();
+ DOC[doc].forEach((p,i)=>{const d=el('div','pg');d.style.aspectRatio=p.w+'/'+p.h;const im=el('img');im.loading=i>1?'lazy':'eager';im.src=p.src;im.alt=NAME[doc]+', page '+(i+1);d.append(im);
+  d.onclick=e=>{const r=d.getBoundingClientRect();tap(i+1,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)};s.append(d)});
+ marks()}
+function marks(){document.querySelectorAll('.mk,.cur').forEach(e=>e.remove());const P=$('stage').children;
+ if(doc==='part')for(const n of live())if(Array.isArray(n.box)){const m=el('div','mk '+(n.status==='todo'?'todo':''));pct(m,n.box);P[(n.page||1)-1]?.append(m)}
+ if(sel){const r=find(...sel);if(r){const w=slice(r,doc),c=el('div','cur');pct(c,w.b);P[w.p-1]?.append(c)}}}
+function tap(p,x,y){
+ if(doc==='part'){const h=live().filter(n=>n.by==='claude'&&n.id[0]!=='x'&&(n.page||1)===p&&Array.isArray(n.box)&&n.box[2]*n.box[3]<.02&&x>=n.box[0]-.01&&x<=n.box[0]+n.box[2]+.01&&y>=n.box[1]-.006&&y<=n.box[1]+n.box[3]+.006)[0];if(h)return pick(h.mvt,h.bar,false)}
+ let best=null,bd=1e9;for(const r of bars){const w=where(r,doc);if(w.p!==p)continue;const b=w.b,dx=Math.max(b[0]-x,0,x-b[0]-b[2]),dy=Math.max(b[1]-y,0,y-b[1]-b[3]),my=Math.abs(y-b[1]-b[3]/2),kx=r[6]>1?Math.abs(x-b[0]-b[2]*(r[7]+.5)/r[6]):0,d=dx*2+dy*3+my*.1+kx*.01;if(d<bd-1e-9){bd=d;best=r}}
+ if(best&&bd<.25)pick(best[0],best[1],false)}
+function pick(m,b,scroll=true){const same=sel&&sel[0]===m&&String(sel[1])===String(b);if(!same){if($('txt').value.trim())drafts[key()]=$('txt').value;else delete drafts[key()]}
+ sel=[m,b];listing=false;reply=null;$('txt').value=drafts[key()]||'';say();marks();sheet();$('sheet').scrollTop=0;if(scroll)requestAnimationFrame(show)}
+const drafts={},key=()=>sel?sel.join('|'):'';
+function show(){const r=sel&&find(...sel);if(!r)return;const w=slice(r,doc),pg=$('stage').children[w.p-1],v=$('view');if(!pg)return;
+ v.scrollTo({top:pg.offsetTop+(w.b[1]+w.b[3]/2)*pg.offsetHeight-v.clientHeight/2,left:(w.b[0]+w.b[2]/2)*pg.offsetWidth-v.clientWidth/2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+function crop(r,d){const {p,b}=slice(r,d),pg=DOC[d][p-1],w=Math.min(1,Math.max(b[2]*1.15,.34)),h=b[3]*1.55;
+ const x=Math.max(0,Math.min(1-w,b[0]+b[2]/2-w/2)),y=Math.max(0,Math.min(1-h,b[1]+b[3]/2-h/2));
+ const f=el('figure'),c=el('div','crop'),im=el('img');c.style.aspectRatio=(w*pg.w)+'/'+(h*pg.h);im.src=pg.src;im.alt=NAME[d]+', bar '+r[1];im.style.width=100/w+'%';im.style.left=-x/w*100+'%';im.style.top=-y/h*100+'%';
+ const hi=el('div','cur');pct(hi,[(b[0]-x)/w,(b[1]-y)/h,b[2]/w,b[3]/h]);hi.style.background='none';hi.style.borderWidth='1px';c.append(im,hi);f.append(el('figcaption','',NAME[d]),c);return f}
+function sheet(){const B=$('body');B.replaceChildren();$('list').textContent=listing?'Close':'List';
+ const L=live(),ck=L.filter(n=>n.status!=='todo').length,td=L.length-ck;
+ if(listing||!sel){$('f').hidden=true;$('ttl').textContent=listing?'All notes':'Tap a bar to check it';
+  B.append(el('p','',!loaded?'Loading notes…':L.length?`${ck} to check, ${td} waiting for a fix. Tap › to go through them.`:'Every note is checked.'));
+  if(listing)for(const n of L){const b=el('button','li');b.append(el('span','st '+(n.status==='todo'?'todo':'check'),`${n.mvt}, bar ${n.bar}: ${n.status==='todo'?'waiting for a fix':n.ask?'question':'please check'}`),el('span','',n.text));b.onclick=()=>pick(n.mvt,n.bar);B.append(b)}
+  return}
+ const r=find(...sel);$('ttl').textContent=`${sel[0]}, bar ${sel[1]}`;$('f').hidden=false;if(!r)return;
+ const c=el('div','cmp');c.append(crop(r,'part'));if(DOC.ref.length)c.append(crop(r,'ref'));B.append(c);
+ for(const n of L.filter(n=>n.mvt===sel[0]&&String(n.bar)===String(sel[1]))){const d=el('div','note');
+  d.append(el('p','st '+(n.status==='todo'?'todo':'check'),n.status==='todo'?'Waiting for a fix':n.ask?'Question for you':'Please check'),el('p','',n.text));
+  if(n.why)d.append(el('p','why','From: '+n.why));if(n.done)d.append(el('p','','Changed: '+n.done));if(n.reply)d.append(el('p','','You: '+n.reply));
+  const w=el('div','row'),ok=el('button','go',n.by==='player'&&n.status==='todo'?'Remove':n.ask?'Leave as it is':'Looks right'),no=el('button','',n.ask?'Answer':'Reply or fix');if(n.ask){ok.className='';no.className='go'}
+  ok.onclick=()=>save(n.id,{...n,status:'resolved'});w.append(ok);if(n.by!=='player'||n.status!=='todo'){no.onclick=()=>{reply=n.id;$('txt').placeholder='Your answer about: '+n.text;$('txt').focus();$('f').querySelector('label').textContent='Reply to this note'};w.append(no)}d.append(w);B.append(d)}
+ if(!reply){$('txt').placeholder='What should change?';$('f').querySelector('label').textContent='Comment on this bar'}}
+async function save(id,n){const old=notes.get(id);const d={...n};delete d.id;
+ notes.set(id,{...d,id});marks();sheet();
+ if(!db){let ok=false;try{localStorage.setItem(LS,JSON.stringify([...notes.values()]));ok=true}catch{}say(ok?'':'This browser can’t keep notes. Copy them before you close the page.');return true}
+ try{await db.doc('notes/'+id).set(d);say();return true}catch(e){old?notes.set(id,old):notes.delete(id);marks();sheet();say('That didn’t save. Check your connection and try again.');return false}}
+$('f').onsubmit=async e=>{e.preventDefault();const t=$('txt').value.trim();if(!t||!sel)return;const at=new Date().toISOString();let ok;
+ if(reply&&notes.get(reply)){const n=notes.get(reply);ok=await save(reply,{...n,reply:t,status:'todo',at})}
+ else{const r=find(...sel),id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ok=await save(id,{mvt:sel[0],bar:String(sel[1]),page:where(r,'part').p,box:where(r,'part').b,text:t,status:'todo',by:'player',at})}
+ if(ok){$('txt').value='';delete drafts[key()];reply=null;$('txt').blur();sheet();say(db?'Saved. Tell Claude in the chat when you’re done.':'Noted. When you’re done, copy your notes and paste them into the chat.')}};
+function step(k){const L=live();if(!L.length)return;const keys=[...new Set(L.map(n=>n.mvt+'|'+n.bar))];let i=keys.indexOf(key());i=i<0?(k>0?0:keys.length-1):(i+k+keys.length)%keys.length;const [m,b]=keys[i].split('|');pick(m,b)}
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);$('list').onclick=()=>{listing=!listing;sheet();$('sheet').scrollTop=0};
+function setDoc(d){doc=d;$('bPart').setAttribute('aria-pressed',d==='part');$('bRef').setAttribute('aria-pressed',d==='ref');drawPages();requestAnimationFrame(()=>sel?show():$('view').scrollTo(0,0))}
+$('bPart').onclick=()=>setDoc('part');$('bRef').onclick=()=>setDoc('ref');
+$('zoom').onclick=()=>{const v=$('view'),cx=(v.scrollLeft+v.clientWidth/2)/v.scrollWidth,cy=(v.scrollTop+v.clientHeight/2)/v.scrollHeight;z=(z+1)%Z.length;$('stage').style.width=Z[z]*100+'%';$('zoom').textContent=Z[z]+'×';sel?show():v.scrollTo(cx*v.scrollWidth-v.clientWidth/2,cy*v.scrollHeight-v.clientHeight/2)};
+$('copy').onclick=async()=>{const t=[...notes.values()].filter(n=>n.status!=='check').map(n=>`${n.mvt}, bar ${n.bar} [${n.id}]: ${n.status==='resolved'?'approved':n.reply||n.text}`).join('\n')||'No answers yet.';
+ try{await navigator.clipboard.writeText(t);say('Copied. Paste it into the chat with Claude.')}catch{$('body').replaceChildren(Object.assign(el('textarea'),{value:t,readOnly:true}));say('Select this text and copy it into the chat.')}};
+function local(){let old=[];try{old=JSON.parse(localStorage.getItem(LS)||'[]')}catch{}notes=new Map(Object.entries(SINGLE?.notes||{}).map(([id,n])=>[id,{...n,id}]));for(const n of old)if(n&&n.id&&(n.by==='player'||notes.has(n.id)&&n.status!=='check'))notes.set(n.id,n);
+ loaded=true;$('copyrow').hidden=false;marks();sheet()}
+const get=f=>fetch(f).then(r=>{if(!r.ok)throw Error(f);return r.json()});
+const start=async s=>{let c;
+ try{[c,bars]=SINGLE?[SINGLE.config,SINGLE.bars]:await Promise.all([get('config.json'),get('bars.json')])}catch{return say('The pages didn’t load. Reload the page.')}
+ DOC.part=c.part.pages;NAME.part=c.part.name;$('bPart').textContent=c.part.name;if(c.ref){DOC.ref=c.ref.pages;NAME.ref=c.ref.name;$('bRef').textContent=c.ref.name;$('seg').hidden=false}
+ drawPages();if(s?.sel&&find(...s.sel)){pick(...s.sel);$('txt').value=s.txt||''}else sheet();
+ if(SINGLE)return local();
+ const slow=setTimeout(()=>{if(!loaded)say('Notes are taking a while to load.')},10000);
+ try{db=await window.claude?.use?.('db')||null}catch{db=null}
+ if(!db){clearTimeout(slow);local();return say('Saved notes can’t load in this view. Open the page while signed in to Claude, or copy your notes into the chat.')}
+ db.collection('notes').onSnapshot(q=>{clearTimeout(slow);loaded=true;notes=new Map(q.docs.map(x=>[x.id,{...x.data(),id:x.id}]));say();marks();if(document.activeElement!==$('txt'))sheet()},()=>{clearTimeout(slow);say('Notes didn’t load. Reload the page.')})};
+window.claude?.hot?.snapshot?.(()=>({sel,txt:$('txt').value}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script></body></html>
