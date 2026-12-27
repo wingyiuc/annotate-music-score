@@ -98,9 +98,11 @@ function paint(p,r,fx,own){const L=hoverLayer(p);L.replaceChildren();if(!r)where
  const label=(MV[r.mvt]?'Mvt '+MV[r.mvt]:r.mvt)+' · bar '+r.bar+(r.rest>1?' (rest '+(r.k+1)+'/'+r.rest+')':'');whereTag(p).textContent=label;
  const tag=document.createElement('div');tag.className='htag';tag.textContent=(r.rest>1?'':'')+'bar '+r.bar;tag.style.top=by*100+'%';L.append(tag)}
 function whereTag(p){if(!p.wt){p.wt=document.createElement('span');p.wt.className='hwhere';p.root.querySelector('.bar h2').after(p.wt)}return p.wt}
-function ensureVisible(p,r){if(!r[p.doc])return;const [bx,by,bw,bh]=barBox(r,p.doc),W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer;
- const cx=(bx+bw/2)*W,cy=(by+bh/2)*H,l=v.scrollLeft,t=v.scrollTop;
- if(cy<t+40||cy>t+v.clientHeight-40||cx<l+20||cx>l+v.clientWidth-20)v.scrollTo({left:cx-v.clientWidth/2,top:cy-v.clientHeight/2,behavior:'smooth'})}
+// Scroll so the bar's whole system can be read; when the pane is too short for it, keep the drawn box near the middle.
+function ensureVisible(p,r){if(!r[p.doc])return;const [bx,by,bw,bh]=barBox(r,p.doc),[,sy,,sh]=r[p.doc].box,W=p.sheet.clientWidth,H=p.sheet.clientHeight,v=p.viewer,vh=v.clientHeight;
+ const cx=(bx+bw/2)*W,cy=(by+bh/2)*H,l=v.scrollLeft,t=v.scrollTop,m=r[p.doc].mine?0:20,a=sy*H-m,b=(sy+sh)*H+m,fits=b-a<=vh;
+ const offY=fits?a<t-1||b>t+vh+1:cy<t+vh*.2||cy>t+vh*.7,offX=cx<l+20||cx>l+v.clientWidth-20;
+ if(offX||offY)v.scrollTo({left:offX?cx-v.clientWidth/2:l,top:offY?(fits?(a+b)/2:cy)-vh/2:t,behavior:'smooth'})}
 function hoverFrom(p,e){if(selected||!$('editor').hidden)return;const other=panes[p.doc==='score'?'part':'score'];let [x,y]=p.coords(e),r=barAt(p.doc,p.page,x,y);
  if(!r){paint(p,null);paint(other,null);return}const [bx,,bw]=r[p.doc].box;let fx=Math.max(0,Math.min(1,(x-bx)/bw));
  if(p.doc==='part'&&r.rest>1){const k=Math.min(r.rest-1,Math.floor(fx*r.rest)),i=BARS.indexOf(r)-r.k+k;r=BARS[i]||r;fx=.5}paint(p,r,fx,true);
